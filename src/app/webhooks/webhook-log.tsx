@@ -13,10 +13,10 @@ import type { Engine } from "./engines";
 
 
 type Hook = { id: string; provider: string; at: string; outcome: string; type: string | null; reference: string | null; status: string | null; detail: string | null; body: string | null };
-const tone: Record<string, "success" | "warning" | "danger" | "neutral"> = { Applied: "success", Duplicate: "neutral", Ignored: "neutral", NoMatch: "warning", StillPending: "warning", BadSignature: "danger", NoKeys: "danger", Unreadable: "danger" };
-const label: Record<string, string> = { Applied: "Applied", Duplicate: "Repeat (ignored)", Ignored: "Not used", NoMatch: "No matching transfer", StillPending: "Payment still pending", BadSignature: "Refused: secret didn't match", NoKeys: "Refused: no keys", Unreadable: "Unreadable" };
-const problems = ["BadSignature", "NoKeys", "Unreadable", "NoMatch", "StillPending"];
-const tabs = ["", "Problems", "Applied", "StillPending", "NoMatch", "BadSignature", "Duplicate", "Ignored", "NoKeys", "Unreadable"] as const;
+const tone: Record<string, "success" | "warning" | "danger" | "neutral"> = { Error: "danger", Applied: "success", Duplicate: "neutral", Ignored: "neutral", NoMatch: "warning", StillPending: "warning", BadSignature: "danger", NoKeys: "danger", Unreadable: "danger" };
+const label: Record<string, string> = { Error: "Check failed", Applied: "Applied", Duplicate: "Repeat (ignored)", Ignored: "Not used", NoMatch: "No matching transfer", StillPending: "Payment still pending", BadSignature: "Refused: secret didn't match", NoKeys: "Refused: no keys", Unreadable: "Unreadable" };
+const problems = ["Error", "BadSignature", "NoKeys", "Unreadable", "NoMatch", "StillPending"];
+const tabs = ["", "Problems", "Applied", "Error", "StillPending", "NoMatch", "BadSignature", "Duplicate", "Ignored", "NoKeys", "Unreadable"] as const;
 
 /** Every webhook the engines sent in the last 30 days and what happened to it: all engines, or one. Super admins only. */
 export function WebhookLog({ engine }: { engine?: Engine }) {
@@ -49,7 +49,7 @@ export function WebhookLog({ engine }: { engine?: Engine }) {
       <PageHeader
         eyebrow={<Link href="/webhooks" className="hover:underline">Webhooks</Link>}
         title={engine ? `${engine} webhooks` : "All webhooks"}
-        description="What each payment engine sent to VeilWish (SecretWish) and what happened to it. Kept for 30 days. If nothing arrives, check the engine's dashboard has the webhook URL and its secret is saved in Settings → Payment engines."
+        description="What each payment engine sent to VeilWish and what happened to it. Kept for 30 days. If nothing arrives, check the engine's dashboard has the webhook URL and its secret is saved in Settings → Payment engines."
         actions={<Button variant="secondary" icon={RefreshCw} loading={refreshing} onClick={reload}>Refresh</Button>}
       />
       {engine && url && (

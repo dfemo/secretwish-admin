@@ -78,7 +78,7 @@ export default function ReportsPage() {
       {data && m && (
         <>
           <p className="mb-3 text-xs text-ink-500">
-            Showing {date(data.from)} – {date(data.to)} · calculated from synthetic sample data, not production analytics.
+            Showing {date(data.from)} – {date(data.to)}
           </p>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             {tiles.map((t) => (

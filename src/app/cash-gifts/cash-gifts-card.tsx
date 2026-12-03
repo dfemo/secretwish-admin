@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BadgeCheck, BellRing, Banknote, ListTree, RefreshCw, Send } from "lucide-react";
+import { BadgeCheck, BellRing, Banknote, ListTree, RefreshCw, RotateCcw, Send } from "lucide-react";
 import { api, useApi, useMutation, usePagedApi } from "@/shared/lib/api";
 import { useSession } from "@/shared/lib/session";
 import { dateTime, timeAgo } from "@/shared/lib/format";
@@ -9,6 +9,7 @@ import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, SearchInput, S
 import { ConfirmDialog, Modal, useToast } from "@/shared/ui/overlay";
 import { DataTable, PagedFooter, type Column } from "@/shared/ui/data";
 import { TransferDetails } from "./transfer-details";
+import { newRefundHow, RefundSteps } from "../payments/refund-steps";
 
 type CashGift = {
   id: string; reference: string; amountUsd: number; feeUsd: number; totalUsd: number; status: string; createdAt: string; paidOutAt: string | null;
@@ -28,6 +29,8 @@ type CashGift = {
   transferSubmittedAt: string | null;
   /** Why the last transfer attempt failed (it can be tried again). */
   failureReason: string | null;
+  /** Whether the viewer can give it back to the sender (only until it's sent on). */
+  canRefund: boolean;
 };
 
 /** What sends money out now: e.g. "Paystack (test)" for Nigerian banks, Stripe abroad, or simulated when none is set up. */
@@ -42,10 +45,10 @@ function engineText(e: PayoutEngines | null | undefined) {
     : "No payout engine is set up. A super admin can add Paystack or Flutterwave keys under Settings → Payment engines.";
 }
 
-const statusTone: Record<string, "success" | "warning" | "neutral" | "danger" | "plum"> = { Received: "success", PaidOut: "plum", PayoutPending: "warning", PaymentPending: "neutral", Failed: "danger", Paid: "plum" };
-const statusLabel: Record<string, string> = { PayoutPending: "Paid · to transfer", PaidOut: "Received by recipient · awaiting confirmation", Received: "Received by recipient", PaymentPending: "Not paid", Failed: "Failed", Paid: "Paid" };
+const statusTone: Record<string, "success" | "warning" | "neutral" | "danger" | "plum"> = { Received: "success", PaidOut: "plum", PayoutPending: "warning", PaymentPending: "neutral", Failed: "danger", Paid: "plum", Refunded: "neutral" };
+const statusLabel: Record<string, string> = { PayoutPending: "Paid · to transfer", PaidOut: "Received by recipient · awaiting confirmation", Received: "Received by recipient", PaymentPending: "Not paid", Failed: "Failed", Paid: "Paid", Refunded: "Refunded to sender" };
 
-/** Admin → Money → Cash gifts: money senders gave instead of gifts, the SecretWish fee, the transfer and the recipient's receipt. */
+/** Admin → Money → Cash gifts: money senders gave instead of gifts, the VeilWish fee, the transfer and the recipient's receipt. */
 export function CashGiftsCard() {
   const [status, setStatus] = useState("");
   const { data, items, error, loading, reload, setPage, search, setSearch } = usePagedApi<CashGift>("/admin/cash-gifts", { status }, 15);
@@ -58,6 +61,9 @@ export function CashGiftsCard() {
   const remind = useMutation((id: string) =>
     api<{ emailed: boolean }>(`/admin/cash-gifts/${id}/remind`, { method: "POST" }).catch((e: Error) => ({ emailed: false, error: e.message })),
   );
+  const [refunding, setRefunding] = useState<CashGift | null>(null);
+  const refund = useMutation((id: string, body: string) => api(`/admin/cash-gifts/${id}/refund`, { method: "POST", body: { body, refund: how } }));
+  const [how, setHow] = useState(newRefundHow);
   const [reminding, setReminding] = useState<string | null>(null);
   const [details, setDetails] = useState<string | null>(null);
   const [markFirst, setMarkFirst] = useState(false);
@@ -101,8 +107,10 @@ export function CashGiftsCard() {
     {
       key: "act",
       header: "",
-      render: (g) =>
-        g.transferPending ? (
+      render: (g) => (
+        <div className="flex flex-wrap justify-end gap-1">
+          {g.canRefund && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => { refund.setError(null); setHow(newRefundHow); setRefunding(g); }}>Refund</Button>}
+          {g.transferPending ? (
           <div className="flex flex-wrap justify-end gap-1">
             {g.canMark && (
               <Button size="sm" variant="secondary" icon={BadgeCheck} title="The engine's dashboard shows it settled: mark it received and ask the recipient to confirm" onClick={() => open(g.id, true)}>Mark as received</Button>
@@ -134,14 +142,16 @@ export function CashGiftsCard() {
           >
             Remind
           </Button>
-        ),
+        )}
+        </div>
+      ),
     },
   ];
   return (
     <Card>
       <CardHeader
         title="Cash gifts"
-        description={`Senders pay VeilWish (SecretWish); staff transfer the money once the recipient adds bank details, then the recipient confirms it arrived. ${engineText(engines.data) ?? ""}`}
+        description={`Senders pay VeilWish; staff transfer the money once the recipient adds bank details, then the recipient confirms it arrived. ${engineText(engines.data) ?? ""}`}
         action={data?.counts ? <div className="flex flex-wrap items-center gap-2">{!!data.counts.sending && engines.data && !engines.data.simulated && (
           <Button size="sm" variant="secondary" icon={RefreshCw} loading={checkAll.pending} onClick={async () => { const r = await checkAll.run(); if (r) { setChecked(r); reload(); } }}>
             Check {data.counts.sending} sending with the engine
@@ -182,6 +192,25 @@ export function CashGiftsCard() {
         )}
       </Modal>
       <TransferDetails id={details} startMarking={markFirst} onClose={() => setDetails(null)} onChanged={reload} />
+      <ConfirmDialog
+        open={!!refunding}
+        onClose={() => setRefunding(null)}
+        title={`Refund ${refunding ? fmt(refunding.totalUsd) : ""} to ${refunding?.sender}`}
+        description="Gives back everything the sender paid, including the fee. The recipient won't get the money, and is told it was cancelled. This can't be undone."
+        reasonLabel="Reason (recorded in audit log)"
+        confirmLabel={how.byHand ? "Mark as refunded" : "Send refund"}
+        pending={refund.pending}
+        error={refund.error?.message}
+        onConfirm={async (reason) => {
+          if (refunding && (await refund.run(refunding.id, reason)) !== undefined) {
+            toast({ tone: "success", title: `${refunding.reference} refunded`, body: "Super admins have been asked to check it and close it, under Payments." });
+            setRefunding(null);
+            reload();
+          }
+        }}
+      >
+        {refunding && <RefundSteps key={refunding.id} target={{ cashGiftId: refunding.id }} value={how} onChange={setHow} />}
+      </ConfirmDialog>
       <ConfirmDialog
         open={!!transferring}
         onClose={() => { setTransferring(null); transfer.setError(null); }}

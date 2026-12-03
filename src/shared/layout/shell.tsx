@@ -10,6 +10,7 @@ import { currencySymbol, timeAgo } from "../lib/format";
 import { Avatar, Badge, cx, Logo } from "../ui/primitives";
 import { Drawer } from "../ui/overlay";
 import { BRAND } from "@/lib/brand";
+import { LegalLinks } from "../ui/legal";
 
 /** `children` is a sub-menu, shown under the item while one of its pages is open. */
 export type NavItem = { href: string; label: string; icon: LucideIcon; badge?: number | string; children?: { href: string; label: string; badge?: number | string }[] };
@@ -101,7 +102,6 @@ export function NotificationBell({ align = "right" }: { align?: "right" | "left"
               </li>
             ))}
           </ul>
-          <p className="border-t border-ink-100 px-4 py-2 text-[11px] text-ink-400">In-app notifications (simulated delivery service)</p>
         </div>
       )}
     </div>
@@ -118,7 +118,7 @@ export function CurrencyToggle() {
       <select
         value={currency}
         onChange={(e) => setCurrency(e.target.value)}
-        title={currency === "USD" ? "Base currency" : `Converted at ${rate(currency)} ${currency} per $1 (sample rate)`}
+        title={currency === "USD" ? "Base currency" : `Converted at ${rate(currency)} ${currency} per $1`}
         className={cx("h-10 cursor-pointer rounded-full py-0 pr-8 pl-3.5 text-xs font-semibold text-plum-800 focus:ring-2 focus:ring-plum-200", glass)}
       >
         {options.map((c) => (
@@ -179,7 +179,7 @@ function PersonaMenu({ subtitle, compact }: { subtitle: string; compact?: boolea
 // ---------------- Sidebar shell (Admin & Vendor) ----------------
 export function SidebarShell({ sections, children, suffix, subtitle, searchPlaceholder, onSearch }: { sections: NavSection[]; children: ReactNode; suffix: string; subtitle: string; searchPlaceholder?: string; onSearch?: (q: string) => void }) {
   // Only demo personas and the seeded sample accounts are looking at sample data; a real account sees its own.
-  const { isDemo, persona } = useSession();
+  const { app, isDemo, persona } = useSession();
   const sample = isDemo || isSampleEmail(persona.email);
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
@@ -359,6 +359,7 @@ export function SidebarShell({ sections, children, suffix, subtitle, searchPlace
         </header>
         <main id="main" className="mx-auto w-full max-w-[1680px] min-w-0 flex-1 px-4 pt-2 pb-8 md:px-6 2xl:px-8">
           {children}
+          {app === "vendor" && <LegalLinks store className="mt-8" />}
         </main>
       </div>
     </div>
@@ -415,6 +416,7 @@ export function ConsumerShell({ items, children, tagline }: { items: NavItem[]; 
       <main id="main" className="mx-auto w-full max-w-6xl px-4 py-6 md:py-8">
         {children}
       </main>
+      <LegalLinks />
       {/* Phones: a floating tab bar. */}
       <nav aria-label="Main" className={cx("fixed inset-x-3 bottom-3 z-30 rounded-[26px] px-1.5 py-1.5 md:hidden", glass, "bg-white/85")}>
         <ul className="mx-auto grid max-w-md" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
@@ -437,7 +439,7 @@ export function ConsumerShell({ items, children, tagline }: { items: NavItem[]; 
   );
 }
 
-/** The card at the foot of the sidebar: what SecretWish promises, and a note when the data is sample data. */
+/** The card at the foot of the sidebar: what VeilWish promises, and a note when the data is sample data. */
 function SidebarCard({ sample }: { sample: boolean }) {
   return (
     <div className="relative m-3 overflow-hidden rounded-[22px] bg-gradient-to-br from-plum-700 via-plum-800 to-plum-950 p-4 text-ivory-50">

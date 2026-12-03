@@ -34,7 +34,7 @@ const map: Record<string, Meta> = {
   RefundRequested: { label: "Refund requested", tone: "warning", icon: RotateCcw },
   RefundCompleted: { label: "Refunded", tone: "neutral", icon: RotateCcw },
   DeliveryException: { label: "Delivery exception", tone: "danger", icon: AlertTriangle },
-  // Hub orders: SecretWish received the gift from the vendor, then sends it out.
+  // Hub orders: VeilWish received the gift from the vendor, then sends it out.
   AtHub: { label: `At ${BRAND} hub`, tone: "plum", icon: Warehouse },
   ReadyForDelivery: { label: "Out for delivery", tone: "info", icon: Truck },
   // Payments

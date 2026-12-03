@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { Banknote, BarChart3, Boxes, Cake, Sparkles, CreditCard, Tags, FileClock, Gift, HandCoins, KeyRound, LayoutDashboard, LifeBuoy, Lock, Inbox, Package, Radar, Radio, RotateCcw, Settings, ShieldCheck, Store, Trophy, Users, UserCog, UsersRound, Warehouse } from "lucide-react";
+import { Banknote, BarChart3, Boxes, Cake, Sparkles, CreditCard, Tags, FileClock, Gift, HandCoins, KeyRound, LayoutDashboard, LifeBuoy, Lock, Inbox, Package, Radar, Radio, RotateCcw, Scale, Settings, ShieldCheck, Store, Trophy, Users, UserCog, UsersRound, Warehouse } from "lucide-react";
 import { useApi, type Paged } from "@/shared/lib/api";
 import { SessionProvider } from "@/shared/lib/session";
 import { SidebarShell, type NavSection } from "@/shared/layout/shell";
@@ -27,7 +27,7 @@ const sections: NavSection[] = [
   {
     title: "Delivery",
     items: [
-      { href: "/hub", label: "VeilWish (SecretWish) Hub", icon: Warehouse },
+      { href: "/hub", label: "VeilWish Hub", icon: Warehouse },
       { href: "/deliveries", label: "Courier Monitoring", icon: Radar },
     ],
   },
@@ -72,6 +72,7 @@ const sections: NavSection[] = [
       { href: "/users", label: "All users", icon: UsersRound },
       { href: "/team", label: "Team", icon: UserCog },
       { href: "/roles", label: "Roles & Privileges", icon: KeyRound },
+      { href: "/legal", label: "Legal documents", icon: Scale },
       { href: "/settings", label: "Settings", icon: Settings },
     ],
   },
@@ -122,7 +123,7 @@ export default function Providers({ children }: { children: ReactNode }) {
             <h1 className="font-display text-4xl leading-tight font-semibold md:text-5xl">
               The control room for <span className="text-gold-400">discreet gifting</span>.
             </h1>
-            <p className="mt-4 max-w-md text-plum-200">Orders, vendors, refunds, payouts and support — with privacy controls that change with your role. Sign in with your VeilWish (SecretWish) account; access follows the team role a super admin gives you.</p>
+            <p className="mt-4 max-w-md text-plum-200">Orders, vendors, refunds, payouts and support — with privacy controls that change with your role. Sign in with your VeilWish account; access follows the team role a super admin gives you.</p>
           </>
         }
       >

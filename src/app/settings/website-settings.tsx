@@ -10,7 +10,7 @@ import { useToast } from "@/shared/ui/overlay";
 export type WebsiteLink = { url: string; configured: string | null; overridden: boolean };
 
 /**
- * Where "Back to SecretWish home" goes on this deployment: the sign-in pages and every app's sign-in screen. Stored in this
+ * Where "Back to VeilWish home" goes on this deployment: the sign-in pages and every app's sign-in screen. Stored in this
  * deployment's database, so dev can point at the dev website and production at the live one, and changes need no redeploy.
  */
 export function WebsiteLinkSettings({ website, canEdit, onSaved }: { website: WebsiteLink; canEdit: boolean; onSaved: () => void }) {
@@ -32,7 +32,7 @@ export function WebsiteLinkSettings({ website, canEdit, onSaved }: { website: We
     <Card className="mt-6">
       <CardHeader
         title="Website address"
-        description="Where “Back to VeilWish (SecretWish) home” goes from the sign-in pages and each app's sign-in screen. Set it per deployment, e.g. your dev website on dev. Takes effect straight away."
+        description="Where “Back to VeilWish home” goes from the sign-in pages and each app's sign-in screen. Set it per deployment, e.g. your dev website on dev. Takes effect straight away."
         action={website.overridden ? <Badge tone="plum">Custom</Badge> : <Badge tone="neutral">Default</Badge>}
       />
       <div className="grid gap-4 p-5 lg:grid-cols-[1fr_auto] lg:items-end">
@@ -43,7 +43,7 @@ export function WebsiteLinkSettings({ website, canEdit, onSaved }: { website: We
             hint={<>Leave empty to use the default{website.configured ? <> (<span className="break-all">{website.configured}</span>, from the Site__WebsiteUrl setting)</> : " (the sign-in page itself, since Site__WebsiteUrl isn't set)"}.</>}
           >
             {(id, d) => (
-              <Input id={id} aria-describedby={d} type="url" inputMode="url" placeholder={website.configured ?? "https://secretwish.com"} value={value}
+              <Input id={id} aria-describedby={d} type="url" inputMode="url" placeholder={website.configured ?? "https://veilwish.com"} value={value}
                 onChange={(e) => { setValue(e.target.value); save.setError(null); }} />
             )}
           </Field>

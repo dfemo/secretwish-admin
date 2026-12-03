@@ -20,7 +20,7 @@ const safe = (next: string | null) => (next && next.startsWith("/") && !next.sta
  * webhook does the same, so whichever comes first counts it), retrying for a little while if it's still processing. A paid plan
  * carries on to where the person was (e.g. the gift checkout) by itself.
  */
-export function PaymentReturn({ home = "/", homeLabel = "Back to VeilWish (SecretWish)" }: { home?: string; homeLabel?: string }) {
+export function PaymentReturn({ home = "/", homeLabel = "Back to VeilWish" }: { home?: string; homeLabel?: string }) {
   const params = useSearchParams();
   const router = useRouter();
   const ref = params.get("ref") ?? params.get("reference") ?? params.get("tx_ref") ?? "";
@@ -97,9 +97,11 @@ export function PaymentReturn({ home = "/", homeLabel = "Back to VeilWish (Secre
         ) : (
           <>
             <Clock className="mx-auto size-12 text-gold-600" aria-hidden />
-            <h1 className="mt-3 font-display text-2xl font-semibold text-plum-900">Still processing</h1>
+            <h1 className="mt-3 font-display text-2xl font-semibold text-plum-900">{result.message ? "Not confirmed yet" : "Still processing"}</h1>
             <p className="mt-2 text-sm text-ink-500">
-              {result.provider} hasn&apos;t confirmed it yet. {result.plan ? "Your plan switches on" : "We'll update your gift"} as soon as it does; there&apos;s no need to pay again.
+              {result.message
+                ? `${result.message} If you did pay, it will count as soon as ${result.provider} confirms it.`
+                : `${result.provider} hasn't confirmed it yet. ${result.plan ? "Your plan switches on" : "We'll update your gift"} as soon as it does; there's no need to pay again.`}
             </p>
           </>
         )}

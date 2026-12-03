@@ -40,6 +40,7 @@ export const areaPermission: Record<string, Permission> = {
   "/audit": "audit.view",
   "/team": "team.view",
   "/roles": "team.view",
+  "/legal": "settings.view",
   "/settings": "settings.view",
   "/pricing": "settings.view",
 };

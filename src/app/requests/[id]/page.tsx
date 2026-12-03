@@ -191,7 +191,7 @@ export default function RequestDetailPage() {
           </Card>
 
           <Card>
-            <CardHeader title="Payment" description="Whether the sender has paid, and any refunds. Provider references are sandbox / simulated." />
+            <CardHeader title="Payment" description="Whether the sender has paid, and any refunds." />
             {!d.order || !d.payment ? (
               <p className="m-5 rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-500">No payment yet: the sender pays at checkout after choosing a quote.</p>
             ) : (
@@ -247,7 +247,7 @@ export default function RequestDetailPage() {
               <Stat label="Name" value={d.recipient.name} />
               <Stat label="City" value={d.recipient.city} />
               <Stat className="col-span-2" label="Email" value={<span className="break-all">{d.recipient.email ?? "—"}</span>} />
-              <Stat label="On VeilWish (SecretWish)" value={d.recipient.onSecretWish || d.recipient.viaWishlist ? "Yes" : "No"} />
+              <Stat label="On VeilWish" value={d.recipient.onSecretWish || d.recipient.viaWishlist ? "Yes" : "No"} />
               <Stat label="Invited to join" value={d.recipient.invitedAt ? dateTime(d.recipient.invitedAt) : "—"} />
               {d.recipient.collected && (
                 <>

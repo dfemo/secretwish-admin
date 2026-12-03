@@ -29,6 +29,7 @@ const look: Record<string, { label: string; icon: LucideIcon; tone: string }> = 
   Failed: { label: "Transfer failed", icon: AlertTriangle, tone: "bg-danger-50 text-danger-700" },
   Received: { label: "Recipient confirmed it arrived", icon: BadgeCheck, tone: "bg-success-50 text-success-700" },
   Confirmed: { label: "Marked received by staff", icon: BadgeCheck, tone: "bg-success-50 text-success-700" },
+  Refunded: { label: "Refunded to the sender", icon: BadgeCheck, tone: "bg-ink-100 text-ink-700" },
   ClosedByRecipient: { label: "Closed by the recipient's confirmation", icon: BadgeCheck, tone: "bg-success-50 text-success-700" },
 };
 
@@ -56,7 +57,7 @@ export function TransferDetails({ id, onClose, onChanged, startMarking = false }
             setAnswer({ id: t.id, ...r });
             toast(r.succeeded === true ? { tone: "success", title: `${t.gateway} says it's paid`, body: "Marked received by recipient; they were asked to confirm." }
               : r.succeeded === false ? { tone: "error", title: `${t.gateway} says it failed`, body: r.message ?? r.status }
-              : { tone: "info", title: `Still on its way (${r.status})`, body: "VeilWish (SecretWish) checks again every few minutes." });
+              : { tone: "info", title: `Still on its way (${r.status})`, body: "VeilWish checks again every few minutes." });
             reload();
             onChanged();
           }
@@ -109,14 +110,14 @@ export function TransferDetails({ id, onClose, onChanged, startMarking = false }
             <Row label="Account name" value={t.bank ? <>{t.bank.accountName} {t.bank.verified ? <Badge tone="success">Checked with bank</Badge> : <Badge tone="warning">Not checked</Badge>}</> : "—"} />
             <Row label="Engine" value={t.gateway ?? "Not sent yet"} />
             <Row label="Engine's transfer id" value={<code className="break-all">{t.transferId ?? "—"}</code>} />
-            <Row label="VeilWish (SecretWish) reference" value={<code className="break-all">{t.ourReference ?? "—"}</code>} />
+            <Row label="VeilWish reference" value={<code className="break-all">{t.ourReference ?? "—"}</code>} />
             <Row label="Sender's payment" value={<code className="break-all">{t.paymentReference ?? "—"}</code>} />
           </dl>
 
           {t.pending && (
             <Notice tone="info" icon={ArrowRightLeft} title="Waiting for the bank">
               Sent {t.transferSubmittedAt ? timeAgo(t.transferSubmittedAt) : ""} with {t.gateway}. It&apos;s marked received when {t.gateway}&apos;s webhook arrives, when
-              VeilWish (SecretWish) checks with {t.gateway} (every few minutes, or now with the button below), when the recipient confirms it arrived, or when you mark it received above.
+              VeilWish checks with {t.gateway} (every few minutes, or now with the button below), when the recipient confirms it arrived, or when you mark it received above.
             </Notice>
           )}
           {t.failureReason && t.status === "PayoutPending" && !t.pending && <Notice tone="danger">{t.failureReason}. It can be sent again from the list.</Notice>}

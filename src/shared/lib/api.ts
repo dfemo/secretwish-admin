@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { BRAND } from "@/lib/brand";
 
 /**
- * Thin client for the SecretWish .NET API. All business rules (status transitions, payout
+ * Thin client for the VeilWish .NET API. All business rules (status transitions, payout
  * eligibility, privacy masking) live on the server; screens only render what the API returns.
  */
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5080";

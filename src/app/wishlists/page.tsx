@@ -16,7 +16,7 @@ type Wishlist = {
   id: string; title: string; occasion: string; eventDate: string; visibility: string; createdAt: string; owner: string; items: number; fulfilled: number;
   gifts: number; gifters: number; state: "Open" | "Fulfilled" | "Closed"; isBirthday: boolean; blacklisted: boolean; toConfirm: number;
 };
-/** A wish the owner confirmed receiving, waiting for SecretWish to confirm it. */
+/** A wish the owner confirmed receiving, waiting for VeilWish to confirm it. */
 type ToConfirm = {
   id: string; kind: string; name: string; cashAmountUsd: number | null; senderCompletedAt: string | null; recipientConfirmedAt: string | null;
   wishlist: { id: string; title: string; owner: string }; sender: string | null;
@@ -113,7 +113,7 @@ export default function WishlistsPage() {
   );
 }
 
-/** Wishes a sender completed and the owner confirmed receiving: SecretWish confirms each one, which marks it fulfilled. */
+/** Wishes a sender completed and the owner confirmed receiving: VeilWish confirms each one, which marks it fulfilled. */
 function ConfirmQueue() {
   const { data, error, loading, reload, setPage } = usePagedApi<ToConfirm>("/admin/wishlist-items/to-confirm", {}, 25);
   const { fmt } = useSession();

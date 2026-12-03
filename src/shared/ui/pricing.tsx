@@ -240,11 +240,14 @@ export function usePlanChoice(audience: "customer" | "vendor") {
   return { choose: m.run, pending: m.pending || leaving, error: m.error };
 }
 
-/** A plan as its dashboard shows it (api/payments/plan). `blocked` lists the plan codes it can't move to until the term ends. */
+/** A plan as its dashboard shows it (api/payments/plan). `blocked` lists the plan codes it can't move to until the term ends;
+ * `carry` the extra days it gets on the others for the time left, and `ends` when each would end if paid for now. */
 export type PlanSummary = {
   plan: string; name: string; period: Billing | null; isFree: boolean; paidUntil: string | null; active: boolean; expired: boolean; daysLeft: number;
   lastPayment: { plan: string; currency: string; amount: number; amountUsd: number; provider: string; paidAt: string; reference: string } | null;
   blocked: Record<string, string>;
+  carry: Record<string, number>;
+  ends: Record<string, string>;
 };
 
 export function usePlanSummary(audience: "customer" | "vendor") {
@@ -260,6 +263,8 @@ export function PlanSummaryCard({ audience, manageHref, onManage, className }: {
   if (loading && !s) return <Skeleton className={cx("h-36 rounded-3xl", className)} />;
   if (!s) return null;
   const paid = !s.isFree;
+  const ending = s.active && s.daysLeft <= 7;
+  const renew = s.expired || ending;
   return (
     <Card className={cx("@container overflow-hidden", className)}>
       <div className={cx("flex flex-wrap items-center gap-x-4 gap-y-2 p-4 @md:p-5", paid ? "bg-plum-950 text-ivory-50" : "bg-ivory-50")}>
@@ -272,7 +277,7 @@ export function PlanSummaryCard({ audience, manageHref, onManage, className }: {
             {s.name}{s.period && <span className={cx("ml-2 inline-block text-sm font-normal @md:text-base", paid ? "text-plum-200" : "text-ink-500")}>billed {s.period === "Yearly" ? "yearly" : "monthly"}</span>}
           </p>
         </div>
-        {s.active ? <Badge tone="success">Active</Badge> : s.expired ? <Badge tone="danger">Expired</Badge> : paid ? <Badge tone="neutral">Not paid</Badge> : <Badge tone="neutral">Free</Badge>}
+        {ending ? <Badge tone="warning">Ends soon</Badge> : s.active ? <Badge tone="success">Active</Badge> : s.expired ? <Badge tone="danger">Expired</Badge> : paid ? <Badge tone="neutral">Not paid</Badge> : <Badge tone="neutral">Free</Badge>}
       </div>
       <div className="grid gap-4 p-4 text-sm @md:p-5 @2xl:grid-cols-2">
         {paid && (
@@ -281,7 +286,7 @@ export function PlanSummaryCard({ audience, manageHref, onManage, className }: {
             <div>
               <p className="font-semibold text-ink-900">{s.active ? `Active until ${date(s.paidUntil)}` : s.expired ? `Ended on ${date(s.paidUntil)}` : "No payment recorded for this plan"}</p>
               <p className="text-xs text-ink-500">
-                {s.active ? `${s.daysLeft} ${s.daysLeft === 1 ? "day" : "days"} left. You can renew or upgrade any time; moving to a cheaper plan or Free waits until it ends.` : s.expired ? "Renew to keep your plan's benefits." : "Pay for it to make sure it stays active."}
+                {s.active ? `${s.daysLeft} ${s.daysLeft === 1 ? "day" : "days"} left. ${ending ? "It doesn't renew by itself, so pay again to keep it." : "It doesn't renew by itself; we'll remind you before it ends. You can renew or upgrade any time, but moving to a cheaper plan or Free waits until it ends."}` : s.expired ? "Renew to keep your plan's benefits." : "Pay for it to make sure it stays active."}
               </p>
             </div>
           </div>
@@ -305,9 +310,9 @@ export function PlanSummaryCard({ audience, manageHref, onManage, className }: {
       </div>
       <div className="border-t border-ink-100 px-4 py-3 @md:px-5">
         {onManage ? (
-          <Button size="sm" variant={paid && !s.expired ? "secondary" : "primary"} onClick={onManage}>{s.expired ? "Renew plan" : paid ? "Manage plan" : "Compare plans"}</Button>
+          <Button size="sm" variant={paid && !renew ? "secondary" : "primary"} onClick={onManage}>{renew ? "Renew plan" : paid ? "Manage plan" : "Compare plans"}</Button>
         ) : (
-          <ButtonLink href={manageHref ?? "#"} size="sm" variant={paid && !s.expired ? "secondary" : "primary"}>{s.expired ? "Renew plan" : paid ? "Manage plan" : "Compare plans"}</ButtonLink>
+          <ButtonLink href={manageHref ?? "#"} size="sm" variant={paid && !renew ? "secondary" : "primary"}>{renew ? "Renew plan" : paid ? "Manage plan" : "Compare plans"}</ButtonLink>
         )}
       </div>
     </Card>
@@ -328,10 +333,12 @@ export function PlanPicker({ audience, current, intro, next, onSwitched }: { aud
   // Open on the period the account pays for.
   useEffect(() => { const b = parsePlanCode(current).billing; if (b) setBilling(b); }, [current]);
   const blocked = summary.data?.blocked ?? {};
+  const extra = (code: string) => summary.data?.carry?.[code] ?? 0;
+  const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-[16rem] flex-1 text-sm text-ink-500">{intro ?? "Prices are set in USD and shown in your currency. Paid plans are paid securely with our payment partner."}</div>
+        <div className="min-w-[16rem] flex-1 text-sm text-ink-500">{intro ?? "Prices are set in USD and shown in your currency. Paid plans are paid securely with our payment partner."} Each payment covers one month or one year and doesn't renew by itself.</div>
         <BillingToggle value={billing} onChange={setBilling} />
       </div>
       {catalog ? (
@@ -341,6 +348,7 @@ export function PlanPicker({ audience, current, intro, next, onSwitched }: { aud
           format={(usd) => fmt(usd)}
           current={current}
           action={(p, { current: isCurrent, code }) => (
+            <div className="flex flex-col items-center gap-2">
             <PlanButton
               plan={p}
               disabled={(isCurrent && p.isFree) || change.pending || !!blocked[code]}
@@ -352,6 +360,14 @@ export function PlanPicker({ audience, current, intro, next, onSwitched }: { aud
             >
               {isCurrent ? (p.isFree ? "Your plan" : `Renew ${p.name}`) : blocked[code] ? "Available after your plan ends" : p.isFree ? `Switch to ${p.name}` : `Pay for ${p.name}`}
             </PlanButton>
+            {summary.data?.ends?.[code] && (
+              <p className={cx("max-w-60 text-center text-xs", p.highlighted ? "text-plum-200" : "text-ink-500")}>
+                <span className="font-semibold">{date(isCurrent && summary.data.active ? summary.data.paidUntil : new Date().toISOString())} to {date(summary.data.ends[code])}.</span>
+                {isCurrent && summary.data.active && " Added after the time you have left."}
+                {extra(code) > 0 && ` A full ${billing === "Yearly" ? "year" : "month"}, plus ${days(extra(code))} for the ${days(summary.data.daysLeft)} left on your current plan.`}
+              </p>
+            )}
+            </div>
           )}
         />
       ) : (

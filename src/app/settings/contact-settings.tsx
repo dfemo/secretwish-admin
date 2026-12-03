@@ -10,7 +10,7 @@ export type ContactDetails = { email: string | null; deliveryAreas: string | nul
 
 /** The wording the website shows for any field left empty. */
 const fallback = {
-  email: "hello@secretwish.example",
+  email: "hello@veilwish.example",
   deliveryAreas: "Lagos, Abuja, Port Harcourt, Ibadan, Enugu and Kano — more cities soon.",
   supportHours: "Monday to Saturday, 8am – 8pm WAT. Urgent delivery issues are prioritised.",
 };

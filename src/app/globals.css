@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* SecretWish design tokens — shared across Admin, Sender, Recipient and Vendor (src/shared is synced). */
+/* VeilWish design tokens — shared across Admin, Sender, Recipient and Vendor (src/shared is synced). */
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Fraunces", ui-serif, Georgia, serif;

@@ -1,8 +1,8 @@
-# SecretWish — Admin & Operations
+# VeilWish — Admin & Operations
 
 The control room: orders and fulfilment, vendors and listing approvals, payments, refunds/disputes/chargebacks, vendor payouts, customer support, reports, privacy, audit logs and settings.
 
-Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · Recharts · lucide-react. All data comes from the SecretWish .NET API (`../Backend`).
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · Recharts · lucide-react. All data comes from the VeilWish .NET API (`../Backend`).
 
 ## Run
 

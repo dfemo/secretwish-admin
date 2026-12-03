@@ -11,6 +11,8 @@ type Provider = "Resend" | "Postmark" | "SendGrid" | "Mailgun";
 type EmailSettings = {
   provider: Provider;
   from: string;
+  /** The fallback inbox only exists on a demo. */
+  demo: boolean;
   /** Where emails go when their real recipient can't be reached, marked with who they were for. */
   testRecipient: string | null;
   redirecting: boolean;
@@ -32,7 +34,7 @@ const providers: { value: Provider; label: string; secretLabel: string; secretKe
 
 type TestResult = { provider: string; fellBack: boolean; outbox: boolean; to: string; redirected?: boolean };
 
-/** Admin → Settings: choose which service sends SecretWish email. Resend is the default and the fallback if the chosen one fails. */
+/** Admin → Settings: choose which service sends VeilWish email. Resend is the default and the fallback if the chosen one fails. */
 export function EmailDeliverySettings() {
   const { data, error, loading, reload } = useApi<EmailSettings>("/admin/settings/email");
   const toast = useToast();
@@ -77,7 +79,7 @@ export function EmailDeliverySettings() {
     <Card className="mt-6">
       <CardHeader
         title="Email delivery"
-        description="Which service sends sign-in codes and other VeilWish (SecretWish) email. If the chosen service fails, email is retried through Resend."
+        description="Which service sends sign-in codes and other VeilWish email. If the chosen service fails, email is retried through Resend."
         action={<Badge tone={data.ready.length ? "success" : "warning"} icon={Mail}>{data.ready.length ? `Using ${data.ready.includes(data.provider) ? data.provider : "Resend"}` : "Not set up"}</Badge>}
       />
       <fieldset disabled={!data.canEdit} className="grid gap-4 p-5 sm:grid-cols-2">
@@ -88,25 +90,27 @@ export function EmailDeliverySettings() {
             </Select>
           )}
         </Field>
-        <Field label="Send from" hint="e.g. VeilWish (SecretWish) <no-reply@mail.secretwish.com>, on a domain verified with the provider.">
+        <Field label="Send from" hint="e.g. VeilWish <no-reply@mail.veilwish.com>, on a domain verified with the provider.">
           {(id, d) => <Input id={id} aria-describedby={d} value={from} onChange={(e) => setFrom(e.target.value)} />}
         </Field>
         {testSender && (
           <Notice className="sm:col-span-2" tone="warning" title="Sending from Resend's test address">
-            onboarding@resend.dev only delivers to the email your Resend account uses. VeilWish (SecretWish) still tries everyone&apos;s own address first, but Resend
-            refuses the rest, so they end up in the fallback inbox below. Verify your domain at resend.com/domains and change “Send from” to an address
-            on it so emails reach people directly.
+            onboarding@resend.dev only delivers to the email your Resend account uses. VeilWish still tries everyone&apos;s own address first, but Resend
+            refuses the rest, so nobody else can get a sign-in code by email. Verify your domain at resend.com/domains and change “Send from” to an
+            address on it before real people sign in.
           </Notice>
         )}
-        <Field label="Fallback inbox" hint="Every email goes to its real recipient first. Only if it can't be delivered does a copy come here, marked with who it was for. Leave empty to turn off.">
-          {(id, d) => <Input id={id} aria-describedby={d} type="email" value={testRecipient} onChange={(e) => setTestRecipient(e.target.value)} placeholder="you@example.com" />}
-        </Field>
+        {data.demo && (
+          <Field label="Fallback inbox (demo only)" hint="Every email goes to its real recipient first. Only if it can't be delivered does a copy come here, sign-in codes included, marked with who it was for. Leave empty to turn off.">
+            {(id, d) => <Input id={id} aria-describedby={d} type="email" value={testRecipient} onChange={(e) => setTestRecipient(e.target.value)} placeholder="you@example.com" />}
+          </Field>
+        )}
         <Field label={`${meta.label.replace(" (default)", "")} ${meta.secretLabel}`} hint={data.saved[meta.savedKey] ? `Saved (${data.saved[meta.savedKey]}). Leave blank to keep it.` : meta.help}>
           {(id, d) => <Input id={id} aria-describedby={d} type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={data.saved[meta.savedKey] ? "••••••••" : "Paste the key"} />}
         </Field>
         {provider === "Mailgun" && (
           <>
-            <Field label="Mailgun sending domain">{(id) => <Input id={id} value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="mail.secretwish.com" />}</Field>
+            <Field label="Mailgun sending domain">{(id) => <Input id={id} value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="mail.veilwish.com" />}</Field>
             <Field label="Mailgun region">{(id) => <Select id={id} value={region} onChange={(e) => setRegion(e.target.value)}><option value="US">US</option><option value="EU">EU</option></Select>}</Field>
           </>
         )}

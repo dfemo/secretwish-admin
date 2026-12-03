@@ -2,18 +2,21 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { MapPin, PackageCheck, Phone, Warehouse } from "lucide-react";
+import { MapPin, PackageCheck, Phone, Printer, Warehouse } from "lucide-react";
 import { api, useApi, useMutation } from "@/shared/lib/api";
 import { date, dateTime } from "@/shared/lib/format";
 import { Badge, Button, Card, EmptyState, ErrorState, Notice, PageHeader, PageSkeleton, SearchInput, StatusBadge, Tabs } from "@/shared/ui/primitives";
 import { useToast } from "@/shared/ui/overlay";
 import { OrderActionDialog, type OrderAction } from "@/shared/ui/order-actions";
+import { GiftCardDialog, printGiftCards, type GiftCard } from "@/shared/ui/gift-card";
 
 type Stage = "inbound" | "at-hub" | "ready" | "delivered";
 type HubOrder = {
   id: string; reference: string; status: string; deliveryDate: string | null; deliveryOption: string; courier: string | null; trackingReference: string | null;
   hubReceivedAt: string | null; hubReceivedBy: string | null; hubReadyAt: string | null; deliveredAt: string | null;
   vendor: string | null; product: { productName: string; emoji: string; quantity: number } | null; actions: OrderAction[];
+  /** The card with the recipient's secret code goes in each parcel before it's marked ready. */
+  canPrintCard: boolean; cardPrinted: boolean;
 };
 type Group = {
   key: string;
@@ -26,18 +29,24 @@ type HubData = { groups: Group[]; counts: Record<Stage, number>; hub: { name: st
 
 const stageCopy: Record<Stage, string> = {
   inbound: "Paid gifts that vendors are preparing or bringing to the hub.",
-  "at-hub": "Received from vendors. Mark them ready once everything for that person is in and packed.",
-  ready: "Packed and going out with VeilWish (SecretWish). Confirm delivery with evidence once handed over.",
-  delivered: "Delivered by VeilWish (SecretWish) in the last 30 days.",
+  "at-hub": "Received from vendors. Print each gift's card, pack it inside, then mark them ready once everything for that person is in.",
+  ready: "Packed and going out with VeilWish. Confirm delivery with evidence once handed over.",
+  delivered: "Delivered by VeilWish in the last 30 days.",
 };
 
-/** The SecretWish hub: gifts vendors deliver to SecretWish, grouped by the person they're for, from arrival to delivery. */
+/** The VeilWish hub: gifts vendors deliver to VeilWish, grouped by the person they're for, from arrival to delivery. */
 export default function HubPage() {
   const [stage, setStage] = useState<Stage>("inbound");
   const [search, setSearch] = useState("");
   const { data, error, loading, reload } = useApi<HubData>(`/admin/hub?stage=${stage}&search=${encodeURIComponent(search)}`);
   const [action, setAction] = useState<{ order: HubOrder; action: OrderAction } | null>(null);
   const toast = useToast();
+  const [cardFor, setCardFor] = useState<string | null>(null);
+  const cardsAll = useMutation(async (orders: HubOrder[]) => {
+    const cards: GiftCard[] = [];
+    for (const o of orders) cards.push(await api<GiftCard>(`/admin/orders/${o.id}/gift-card`, { method: "POST" }));
+    return cards;
+  });
   // Marks every one of a person's gifts that's at the hub as ready, one after another.
   const readyAll = useMutation(async (orders: HubOrder[]) => {
     for (const o of orders) await api(`/admin/orders/${o.id}/actions/hub-ready`, { method: "POST", body: {} });
@@ -47,8 +56,8 @@ export default function HubPage() {
   return (
     <>
       <PageHeader
-        title="VeilWish (SecretWish) Hub"
-        description="Gifts that vendors deliver to VeilWish (SecretWish), so we can check them, pack a person's gifts together and deliver them ourselves."
+        title="VeilWish Hub"
+        description="Gifts that vendors deliver to VeilWish, so we can check them, pack a person's gifts together and deliver them ourselves."
       />
       {data && (
         <Card className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-sm">
@@ -81,12 +90,13 @@ export default function HubPage() {
       ) : error || !data ? (
         <ErrorState error={error} onRetry={reload} />
       ) : data.groups.length === 0 ? (
-        <EmptyState icon={Warehouse} title="Nothing here" description="Hub orders appear here when senders or recipients choose VeilWish (SecretWish) delivery, or a wishlist's gifts come from several vendors." />
+        <EmptyState icon={Warehouse} title="Nothing here" description="Hub orders appear here when senders or recipients choose VeilWish delivery, or a wishlist's gifts come from several vendors." />
       ) : (
         <ul className="space-y-4">
           {data.groups.map((g) => {
             const total = g.waiting.inbound + g.waiting.atHub + g.waiting.ready;
             const atHub = g.orders.filter((o) => o.status === "AtHub");
+            const toPrint = atHub.filter((o) => o.canPrintCard);
             return (
               <li key={g.key}>
                 <Card className="overflow-hidden">
@@ -104,6 +114,20 @@ export default function HubPage() {
                         <Badge tone={g.waiting.inbound > 0 ? "warning" : "success"}>
                           {g.waiting.atHub + g.waiting.ready} of {total} gifts in{g.waiting.inbound > 0 ? ` · ${g.waiting.inbound} still coming` : " · all here"}
                         </Badge>
+                      )}
+                      {stage === "at-hub" && data.canManage && toPrint.length > 1 && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon={Printer}
+                          loading={cardsAll.pending}
+                          onClick={async () => {
+                            const cards = await cardsAll.run(toPrint);
+                            if (cards) { printGiftCards(cards); reload(); }
+                          }}
+                        >
+                          Print {toPrint.length} gift cards
+                        </Button>
                       )}
                       {stage === "at-hub" && data.canManage && atHub.length > 1 && (
                         <Button
@@ -138,6 +162,11 @@ export default function HubPage() {
                           </p>
                         </div>
                         <StatusBadge status={o.status} />
+                        {data.canManage && o.canPrintCard && (
+                          <Button size="sm" variant={o.cardPrinted ? "ghost" : "secondary"} icon={Printer} onClick={() => setCardFor(o.id)}>
+                            {o.cardPrinted ? "Print card again" : "Print gift card"}
+                          </Button>
+                        )}
                         {data.canManage &&
                           o.actions
                             .filter((a) => ["hub-receive", "hub-ready", "confirm-delivery", "report-issue"].includes(a.key))
@@ -156,7 +185,8 @@ export default function HubPage() {
         </ul>
       )}
       {data?.truncated && <Notice className="mt-4" tone="info">Showing the first 300 orders at this stage. Search to narrow it down.</Notice>}
-      {readyAll.error && <Notice className="mt-4" tone="danger">{readyAll.error.message}</Notice>}
+      {(readyAll.error || cardsAll.error) && <Notice className="mt-4" tone="danger">{(readyAll.error ?? cardsAll.error)!.message}</Notice>}
+      <GiftCardDialog basePath="/admin" orderId={cardFor} onClose={() => { setCardFor(null); reload(); }} />
       <OrderActionDialog action={action?.action ?? null} basePath="/admin" orderId={action?.order.id ?? ""} onClose={() => { setAction(null); reload(); }} />
     </>
   );

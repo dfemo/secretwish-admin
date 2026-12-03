@@ -30,7 +30,7 @@ export function currencySymbol(currency: Currency) {
 }
 
 /** A sensible default currency from where the browser says it is (time zone first, then language region), among the currencies
- * SecretWish offers. It knows more currencies than the defaults, so a currency staff add later becomes the default where it's used. */
+ * VeilWish offers. It knows more currencies than the defaults, so a currency staff add later becomes the default where it's used. */
 export function guessCurrency(available: string[]): Currency {
   const byZone: Record<string, string> = {
     "Africa/Lagos": "NGN", "Africa/Accra": "GHS", "Africa/Nairobi": "KES", "Africa/Johannesburg": "ZAR", "Africa/Cairo": "EGP",
@@ -47,7 +47,7 @@ export function guessCurrency(available: string[]): Currency {
     GB: "GBP", CA: "CAD", US: "USD", AU: "AUD", AE: "AED", SA: "SAR", IN: "INR", CH: "CHF",
     IE: "EUR", DE: "EUR", FR: "EUR", NL: "EUR", ES: "EUR", IT: "EUR", BE: "EUR", PT: "EUR",
   };
-  // Most specific first; the first one SecretWish offers wins.
+  // Most specific first; the first one VeilWish offers wins.
   const candidates: (string | undefined)[] = [];
   try {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;

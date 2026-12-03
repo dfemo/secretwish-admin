@@ -134,7 +134,7 @@ export default function BirthdaysPage() {
           </>
         }>
         <div className="space-y-4">
-          <Field label="Your message (optional)" hint={`Write {name} where their first name should go. Leave it blank for the standard greeting: "Happy birthday, Ada! Everyone at VeilWish (SecretWish) hopes your day is full of lovely surprises." Up to ${MAX} characters.`}
+          <Field label="Your message (optional)" hint={`Write {name} where their first name should go. Leave it blank for the standard greeting: "Happy birthday, Ada! Everyone at VeilWish hopes your day is full of lovely surprises." Up to ${MAX} characters.`}
             error={send.error?.errors?.message?.[0]}>
             {(id, d) => <Textarea id={id} aria-describedby={d} rows={4} maxLength={MAX} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Happy birthday, {name}! We hope your day is full of lovely surprises." />}
           </Field>

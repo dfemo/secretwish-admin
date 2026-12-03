@@ -4,16 +4,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Cake, LifeBuoy, MapPin, MessageSquare, Send } from "lucide-react";
 import { api, ApiError, useApi, useMutation } from "../lib/api";
 import { date, dateTime, timeAgo } from "../lib/format";
-import { useSession } from "../lib/session";
+import { AUTH_URL, useSession } from "../lib/session";
 import { Button, Card, CardHeader, EmptyState, ErrorState, Field, Input, Notice, Select, Spinner, StatusBadge, Switch, Textarea } from "./primitives";
 import { useToast } from "./overlay";
-import { BRAND } from "@/lib/brand";
 
 type Prefs = { discreet: boolean; email: boolean; sms: boolean; push: boolean; orderUpdates: boolean; wishlistActivity: boolean; marketing: boolean };
 
-/** Notification preferences, including discreet mode which hides gift details in previews. */
 const profileCities = ["Lagos", "Abuja", "Port Harcourt", "Ibadan", "Enugu", "Kano"];
-type MeDetails = { phone: string | null; city: string; address: string; dateOfBirth?: string | null };
+type MeDetails = { phone: string | null; /** Checked with a code, so it signs them in and is changed in Sign-in and security instead. */ phoneSignsIn?: boolean; city: string; address: string; dateOfBirth?: string | null };
 
 /**
  * Your phone, city, delivery address and date of birth, the same for everyone whether they started as a sender or a recipient. The
@@ -28,7 +26,7 @@ export function ProfileDetails({ description, notice }: { description: string; n
     if (me) setForm({ phone: me.phone ?? "", city: me.city ?? "", address: me.address ?? "", dateOfBirth: me.dateOfBirth ?? "" });
   }, [me]);
   const dobSet = !!me?.dateOfBirth;
-  // VeilWish (SecretWish) is 18+, so the picker stops at the latest date of birth that's old enough.
+  // VeilWish is 18+, so the picker stops at the latest date of birth that's old enough.
   const latest = (() => { const d = new Date(); d.setFullYear(d.getFullYear() - 18); return d.toISOString().slice(0, 10); })();
   const save = useMutation(() =>
     api("/me/profile", { method: "PUT", body: { phone: form.phone, city: form.city, address: form.address, dateOfBirth: dobSet ? null : form.dateOfBirth || null } }));
@@ -51,7 +49,7 @@ export function ProfileDetails({ description, notice }: { description: string; n
         {notice}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Phone number" required error={errors?.phone?.[0]}>
-            {(id, d) => <Input id={id} aria-describedby={d} aria-invalid={!!errors?.phone} type="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+234 …" />}
+            {(id, d) => <Input id={id} aria-describedby={d} aria-invalid={!!errors?.phone} type="tel" autoComplete="tel" disabled={me?.phoneSignsIn} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+234 …" />}
           </Field>
           <Field label="City" required error={errors?.city?.[0]}>
             {(id) => (
@@ -63,6 +61,11 @@ export function ProfileDetails({ description, notice }: { description: string; n
             )}
           </Field>
         </div>
+        {me?.phoneSignsIn && (
+          <p className="text-xs text-ink-500">
+            You can sign in with this number, so a new one needs checking with a code. <a href={`${AUTH_URL}/account/manage`} className="font-semibold text-plum-700 underline">Change it in Sign-in and security</a>
+          </p>
+        )}
         <Field label="Delivery address" hint="Needed before anyone can send you a physical gift. Senders never see it." error={errors?.address?.[0]}>
           {(id, d) => <Input id={id} aria-describedby={d} aria-invalid={!!errors?.address} autoComplete="street-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />}
         </Field>
@@ -83,7 +86,8 @@ export function ProfileDetails({ description, notice }: { description: string; n
   );
 }
 
-export function NotificationPreferences({ showWishlist = true }: { showWishlist?: boolean }) {
+/** Updates always show in the app; these choose which are also emailed. `forRecipient` adds the choices about what people receive. */
+export function NotificationPreferences({ forRecipient = false, orderHint }: { forRecipient?: boolean; orderHint: string }) {
   const { data, error, reload } = useApi<Prefs>("/me/preferences");
   const [form, setForm] = useState<Prefs | null>(null);
   const toast = useToast();
@@ -96,17 +100,15 @@ export function NotificationPreferences({ showWishlist = true }: { showWishlist?
   const set = (k: keyof Prefs) => (v: boolean) => setForm({ ...form, [k]: v });
   return (
     <Card>
-      <CardHeader title="Notifications" description={`Choose how ${BRAND} contacts you.`} />
+      <CardHeader title="Notifications" description="Updates always appear in the app. Choose which ones we email you too." />
       <div className="divide-y divide-ink-100 px-5 pb-5">
-        <Switch checked={form.discreet} onChange={set("discreet")} label="Discreet notifications" description="Hide gift names, prices and people from subject lines, push and email previews." />
-        <Switch checked={form.email} onChange={set("email")} label="Email" />
-        <Switch checked={form.sms} onChange={set("sms")} label="SMS" />
-        <Switch checked={form.push} onChange={set("push")} label="Push notifications" />
-        <Switch checked={form.orderUpdates} onChange={set("orderUpdates")} label="Order & delivery updates" />
-        {showWishlist && <Switch checked={form.wishlistActivity} onChange={set("wishlistActivity")} label="Wishlist activity" />}
+        {forRecipient && <Switch checked={form.discreet} onChange={set("discreet")} label="Discreet notifications" description="Updates about what you receive just say you have one, in the app and by email. Open the page to see the details." />}
+        <Switch checked={form.email} onChange={set("email")} label="Email" description="Turn this off and we only email you sign-in codes and other account essentials." />
+        {form.email && <Switch checked={form.orderUpdates} onChange={set("orderUpdates")} label="Order & delivery emails" description={orderHint} />}
+        {form.email && forRecipient && <Switch checked={form.wishlistActivity} onChange={set("wishlistActivity")} label="Wishlist emails" description="When someone says they've fulfilled a wish, or part of a cash wish arrives." />}
         <Switch checked={form.marketing} onChange={set("marketing")} label="Offers & inspiration" description="Optional. Off by default." />
         <div className="flex items-center justify-between gap-3 pt-4">
-          <p className="text-xs text-ink-400">Delivery channels are simulated in this prototype.</p>
+          <p className="text-xs text-ink-400">Updates about your money, like refunds and payouts, are emailed whenever Email is on.</p>
           <Button
             loading={save.pending}
             onClick={async () => {

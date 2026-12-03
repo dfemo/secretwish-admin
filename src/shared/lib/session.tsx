@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Cake, Gift, Heart, LogIn, ShieldCheck, Sparkles, Store, UserPlus } from "lucide-react";
 import { UserManager, WebStorageStateStore, type User } from "oidc-client-ts";
+import { LegalLink, useLegalDocs } from "../ui/legal";
 import { API_URL, api, setAccessTokenProvider, setDemoUser, useApi } from "./api";
 import { guessCurrency, money, type Currency } from "./format";
 import { Avatar, Badge, Button, ErrorState, Logo, Spinner } from "../ui/primitives";
@@ -25,7 +26,7 @@ export type Meta = {
   demoEnabled?: boolean;
   /** Where "Back to {BRAND} home" goes on this deployment (Admin → Settings → Website address, else the server's Site:WebsiteUrl). */
   websiteUrl?: string;
-  /** Currencies people can choose, with units per US dollar (sample rates set by SecretWish operations). */
+  /** Currencies people can choose, with units per US dollar (rates set by VeilWish operations). */
   currencies?: { code: string; name: string; perUsd: number }[];
 };
 export type VendorSummary = { id: string; name: string; status: "Pending" | "Approved" | "Rejected" | "Suspended"; decisionReason?: string | null };
@@ -38,7 +39,7 @@ export type Profile = {
   city: string;
   /** ISO date (yyyy-mm-dd). Needed before creating wishlists or gifting; set once, then only support can change it. */
   dateOfBirth?: string | null;
-  /** Blacklisted by SecretWish: nobody can gift to this account and it can't create wishlists. */
+  /** Blacklisted by VeilWish: nobody can gift to this account and it can't create wishlists. */
   blacklisted?: boolean;
   staffRole: string | null;
   vendor: VendorSummary | null;
@@ -90,11 +91,11 @@ function write(key: string, value: string | null) {
   }
 }
 
-/** The SecretWish sign-in service (the API, or auth.secretwish.com once a custom domain is set up). */
+/** The VeilWish sign-in service (the API, or auth.veilwish.com once a custom domain is set up). */
 export const AUTH_URL = process.env.NEXT_PUBLIC_AUTH_URL ?? API_URL;
 const CALLBACK_PATH = "/auth/callback";
 
-/** The public website and the other SecretWish apps, so the sign-in screen can send people elsewhere. */
+/** The public website and the other VeilWish apps, so the sign-in screen can send people elsewhere. */
 // Production builds fall back to the live public website; local development uses the Website app on port 3000.
 export const WEBSITE_URL = process.env.NEXT_PUBLIC_WEBSITE_URL ?? (process.env.NODE_ENV === "production" ? "https://secretwish-web.vercel.app" : "http://localhost:3000");
 const prod = process.env.NODE_ENV === "production";
@@ -110,7 +111,7 @@ const DEFAULT_APP_URLS: Record<AppName, string> = prod
   : { admin: "http://localhost:3001", sender: "http://localhost:3002", recipient: "http://localhost:3003", vendor: "http://localhost:3004" };
 
 /**
- * Where another SecretWish app lives, seen from app <paramref name="from"/>. The deployment's NEXT_PUBLIC_*_URL wins; otherwise
+ * Where another VeilWish app lives, seen from app <paramref name="from"/>. The deployment's NEXT_PUBLIC_*_URL wins; otherwise
  * it's worked out from this app's own address (sender-dev.veilwish.com → vendor-dev.veilwish.com, secretwish-sender.vercel.app →
  * secretwish-vendor.vercel.app), so a dev deployment links to the other dev apps, and signs in through the dev API, rather
  * than to production. Only the live production addresses are used as a last resort.
@@ -171,7 +172,7 @@ function signInRefused(err: unknown) {
   return (err as { error?: string } | null)?.error === "invalid_grant";
 }
 
-/** Sends the browser to the central SecretWish sign-in (or create-account) page and back to this page afterwards. */
+/** Sends the browser to the central VeilWish sign-in (or create-account) page and back to this page afterwards. */
 function startSignIn(app: AppName, screen?: "signup") {
   const returnTo = window.location.pathname === CALLBACK_PATH ? "/" : window.location.pathname + window.location.search;
   return auth(app).signinRedirect({ state: { returnTo }, extraQueryParams: screen ? { screen } : undefined });
@@ -282,7 +283,7 @@ export function SessionProvider({ app, children, intro }: { app: AppName; childr
         }
       }
       // Real deployments go straight to the central sign-in; if you're already signed in to another
-      // SecretWish app you'll come straight back. Demo deployments offer a persona picker first.
+      // VeilWish app you'll come straight back. Demo deployments offer a persona picker first.
       if (m?.demoEnabled) setState({ status: "signed-out" });
       else await startSignIn(app);
     })().catch(() => setState({ status: "error", message: `Can't reach ${BRAND} sign-in. Please check your connection and try again.` }));
@@ -314,7 +315,7 @@ export function SessionProvider({ app, children, intro }: { app: AppName; childr
       setState({ status: "signed-out" });
       return;
     }
-    // Ends the central session too, so every SecretWish app is signed out.
+    // Ends the central session too, so every VeilWish app is signed out.
     const mgr = auth(app);
     mgr.getUser().then((u) => mgr.signoutRedirect({ id_token_hint: u?.id_token }));
   }, [app, demoKey, state.status]);
@@ -397,7 +398,7 @@ function DateOfBirthPrompt({ app, onSaved }: { app: AppName; onSaved: () => Prom
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // SecretWish is 18+, so the picker stops at the latest date of birth that's old enough.
+  // VeilWish is 18+, so the picker stops at the latest date of birth that's old enough.
   const latest = (() => { const d = new Date(); d.setFullYear(d.getFullYear() - 18); return d.toISOString().slice(0, 10); })();
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -440,6 +441,8 @@ function OpenYourStore({ vendor, onSubmitted }: { vendor: VendorSummary | null; 
   const [form, setForm] = useState({ storeName: "", category: "", city: storeCities[0], description: "" });
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const agreement = useLegalDocs().find((d) => d.slug === "vendor-agreement");
+  const [agreed, setAgreed] = useState(false);
   const canApply = !vendor || vendor.status === "Rejected";
 
   async function submit(e: FormEvent) {
@@ -447,7 +450,7 @@ function OpenYourStore({ vendor, onSubmitted }: { vendor: VendorSummary | null; 
     setPending(true);
     setError(null);
     try {
-      await api("/vendor-application", { method: "POST", body: { ...form, category: form.category || categories[0] } });
+      await api("/vendor-application", { method: "POST", body: { ...form, category: form.category || categories[0], agreementVersion: agreement && agreed ? agreement.version : null } });
       await onSubmitted();
     } catch (err) {
       setError((err as Error).message);
@@ -478,6 +481,12 @@ function OpenYourStore({ vendor, onSubmitted }: { vendor: VendorSummary | null; 
             <label className="mt-3 block text-sm font-semibold">What do you sell?<select className={field} value={form.category || categories[0]} onChange={(e) => setForm({ ...form, category: e.target.value })}>{categories.map((c) => <option key={c}>{c}</option>)}</select></label>
             <label className="mt-3 block text-sm font-semibold">City<select className={field} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })}>{storeCities.map((c) => <option key={c}>{c}</option>)}</select></label>
             <label className="mt-3 block text-sm font-semibold">About your store<textarea className={field} required minLength={20} maxLength={600} rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+            {agreement && (
+              <label className="mt-4 flex items-start gap-2.5 text-sm">
+                <input type="checkbox" required className="mt-0.5 size-4 shrink-0 accent-plum-700" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+                <span>I&apos;ve read and accept the <LegalLink slug="vendor-agreement" className="text-plum-700">vendor agreement</LegalLink> for my store.</span>
+              </label>
+            )}
             {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
             <Button type="submit" className="mt-5 w-full" disabled={pending}>{pending ? "Sending…" : "Apply to sell"}</Button>
           </form>
@@ -488,7 +497,7 @@ function OpenYourStore({ vendor, onSubmitted }: { vendor: VendorSummary | null; 
   );
 }
 
-/** Which apps the "One SecretWish account" card names. */
+/** Which apps the "One VeilWish account" card names. */
 const everyApp: { label: string; icon: typeof Gift }[] = [
   { label: "Send", icon: Gift },
   { label: "Wishlists", icon: Heart },
@@ -505,7 +514,7 @@ function SignInChooser({ app, intro, demoEnabled, onPick, websiteUrl }: { app: A
     <main className="min-h-screen bg-[#2a1d31] px-4 py-6 text-ivory-50 sm:px-6 md:py-10">
       <nav aria-label={`Other ${BRAND} apps`} className="mx-auto mb-6 flex max-w-6xl flex-wrap items-center justify-between gap-3 text-[13px] md:mb-4">
         <a href={websiteUrl && websiteUrl !== "/" ? websiteUrl : WEBSITE_URL} className="inline-flex items-center gap-1.5 font-semibold text-plum-200 hover:text-ivory-50">
-          <ArrowLeft className="size-4" aria-hidden /> Back to SecretWish home
+          <ArrowLeft className="size-4" aria-hidden /> Back to VeilWish home
         </a>
         {app !== "admin" && (
           <span className="flex flex-wrap items-center gap-1.5">

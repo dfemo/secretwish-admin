@@ -12,11 +12,15 @@ import { ContactDetailsSettings, type ContactDetails } from "./contact-settings"
 import { PaymentEngineSettings } from "./payment-engines";
 
 type Settings = { id: string; commissionRate: number; fxRateNgn: number; payoutHoldDays: number; freeSampleLimitUsd: number; taxRate: number; verificationCodeTtlHours: number; verificationMaxAttempts: number; requireDeliveryEvidenceForPayout: boolean; cashGiftFeeRate: number;
-  /** Where vendors deliver gifts going through SecretWish. */
+  /** Where vendors deliver gifts going through VeilWish. */
   hubName: string; hubAddress: string; hubCity: string; hubPhone: string;
   /** Wishlist limits: new lists per calendar month (Free / paid plans), per calendar year for people who haven't sent a gift that year,
    * and how long a sender can hold a wish without paying for it. */
   freeWishlistsPerMonth: number; paidWishlistsPerMonth: number; nonSenderWishlistsPerYear: number; wishClaimHoldHours: number;
+  /** Whether senders can use the WELCOME5 promo code. */
+  welcomeCodeEnabled: boolean;
+  /** The first and last day it works (Nigerian time), or null for no limit. */
+  welcomeCodeFrom: string | null; welcomeCodeUntil: string | null;
 };
 type Data = { settings: Settings; canEdit: boolean; website?: WebsiteLink; contact?: ContactDetails };
 
@@ -41,7 +45,8 @@ export default function SettingsPage() {
     yearLists: form.nonSenderWishlistsPerYear < 1 || form.nonSenderWishlistsPerYear > 100 ? "Between 1 and 100." : null,
     claimHold: form.wishClaimHoldHours < 1 || form.wishClaimHoldHours > 720 ? "Between 1 and 720 hours." : null,
   };
-  const invalid = Object.values(errs).some(Boolean);
+  const promoError = form.welcomeCodeFrom && form.welcomeCodeUntil && form.welcomeCodeFrom > form.welcomeCodeUntil ? "Must be on or after the first day." : null;
+  const invalid = !!promoError || Object.values(errs).some(Boolean);
 
   return (
     <>
@@ -60,7 +65,7 @@ export default function SettingsPage() {
             <Field label="Payout hold after delivery (days)" error={errs.hold}>
               {(id, d) => <Input id={id} aria-describedby={d} type="number" value={form.payoutHoldDays} onChange={num("payoutHoldDays")} />}
             </Field>
-            <Field label="Display FX rate (₦ per $1)" error={errs.fx} hint="Sample rate. Production would use a provider rate feed and record it per order.">
+            <Field label="Display FX rate (₦ per $1)" error={errs.fx} hint="Used to show and charge naira prices. It isn't updated automatically.">
               {(id, d) => <Input id={id} aria-describedby={d} type="number" value={form.fxRateNgn} onChange={num("fxRateNgn")} />}
             </Field>
             <Field label="Free first gift limit (USD)" hint="Fixed by pricing policy.">
@@ -68,6 +73,17 @@ export default function SettingsPage() {
             </Field>
             <div className="sm:col-span-2">
               <Switch checked={form.requireDeliveryEvidenceForPayout} onChange={(v) => setForm({ ...form, requireDeliveryEvidenceForPayout: v })} label="Require delivery evidence for payout" description="Orders without a verified code or courier proof are never paid out." disabled={!editable} />
+              <Switch checked={form.welcomeCodeEnabled} onChange={(v) => setForm({ ...form, welcomeCodeEnabled: v })} label="WELCOME5 promo code" description="$5 off one gift per person, paid for by VeilWish. It only works between the dates below; outside them, or when off, the promo code box is hidden at checkout." disabled={!editable} />
+              {form.welcomeCodeEnabled && (
+                <div className="mt-2 grid gap-4 sm:grid-cols-2">
+                  <Field label="WELCOME5 first day" hint="Empty: already started.">
+                    {(id, d) => <Input id={id} aria-describedby={d} type="date" value={form.welcomeCodeFrom ?? ""} onChange={(e) => setForm({ ...form, welcomeCodeFrom: e.target.value || null })} />}
+                  </Field>
+                  <Field label="WELCOME5 last day" error={promoError} hint="Works until midnight that day, Nigerian time. Empty: no end.">
+                    {(id, d) => <Input id={id} aria-describedby={d} type="date" min={form.welcomeCodeFrom ?? undefined} value={form.welcomeCodeUntil ?? ""} onChange={(e) => setForm({ ...form, welcomeCodeUntil: e.target.value || null })} />}
+                  </Field>
+                </div>
+              )}
             </div>
           </fieldset>
         </Card>
@@ -89,7 +105,7 @@ export default function SettingsPage() {
           </fieldset>
         </Card>
         <Card>
-          <CardHeader title="VeilWish (SecretWish) hub" description="Where vendors deliver gifts that VeilWish (SecretWish) delivers itself. Vendors see this on those orders instead of the recipient's address." />
+          <CardHeader title="VeilWish hub" description="Where vendors deliver gifts that VeilWish delivers itself. Vendors see this on those orders instead of the recipient's address." />
           <fieldset disabled={!editable} className="grid gap-4 p-5 sm:grid-cols-2">
             <Field label="Hub name">{(id) => <Input id={id} value={form.hubName ?? ""} onChange={(e) => setForm({ ...form, hubName: e.target.value })} />}</Field>
             <Field label="Phone for vendors">{(id) => <Input id={id} type="tel" value={form.hubPhone ?? ""} onChange={(e) => setForm({ ...form, hubPhone: e.target.value })} />}</Field>
@@ -100,7 +116,7 @@ export default function SettingsPage() {
         <Card>
           <CardHeader title="Secret-code verification" />
           <fieldset disabled={!editable} className="grid gap-4 p-5 sm:grid-cols-2">
-            <Field label="Code lifetime (hours)">{(id) => <Input id={id} type="number" value={form.verificationCodeTtlHours} onChange={num("verificationCodeTtlHours")} />}</Field>
+            <Field label="Code lifetime (hours)" hint="From when the gift leaves or is due, whichever is later.">{(id, d) => <Input id={id} aria-describedby={d} type="number" value={form.verificationCodeTtlHours} onChange={num("verificationCodeTtlHours")} />}</Field>
             <Field label="Max attempts before lockout" error={errs.attempts}>{(id, d) => <Input id={id} aria-describedby={d} type="number" value={form.verificationMaxAttempts} onChange={num("verificationMaxAttempts")} />}</Field>
             <p className="text-xs text-ink-500 sm:col-span-2">Lockout lasts an hour; requests are also rate-limited to 10 per minute per user at the API.</p>
           </fieldset>

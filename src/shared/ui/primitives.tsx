@@ -410,7 +410,7 @@ export function Logo({ suffix, compact }: { suffix?: string; compact?: boolean }
       </span>
       {!compact && (
         <span className="leading-none">
-          <span className="font-display text-lg font-semibold tracking-tight">SecretWish</span>
+          <span className="font-display text-lg font-semibold tracking-tight">VeilWish</span>
           {suffix && <span className="ml-1.5 align-middle text-[10px] font-semibold tracking-[0.14em] text-gold-500 uppercase">{suffix}</span>}
         </span>
       )}

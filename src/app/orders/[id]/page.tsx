@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, Eye, EyeOff, Lock, MessageSquarePlus, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, MessageSquarePlus, Printer, ShieldCheck, Store } from "lucide-react";
 import { api, useApi, useMutation } from "@/shared/lib/api";
 import { useSession } from "@/shared/lib/session";
 import { useAccess } from "@/lib/access";
-import { date, dateTime } from "@/shared/lib/format";
+import { date, dateTime, timeAgo } from "@/shared/lib/format";
 import { Badge, Button, Card, CardHeader, cx, ErrorState, Notice, PageSkeleton, Stat, StatusBadge, Textarea } from "@/shared/ui/primitives";
-import { ConfirmDialog, useToast } from "@/shared/ui/overlay";
+import { ConfirmDialog, Modal, useToast } from "@/shared/ui/overlay";
 import { Timeline } from "@/shared/ui/data";
 import { OrderActionDialog, type OrderAction } from "@/shared/ui/order-actions";
+import { GiftCardDialog } from "@/shared/ui/gift-card";
+import { ReassignDialog } from "./reassign";
 
 type Detail = {
   id: string; reference: string; createdAt: string; status: string; paymentStatus: string; fraudHold: boolean;
@@ -19,20 +21,25 @@ type Detail = {
   people: { senderName: string; senderEmail: string; recipientName: string; recipientPhone: string; deliveryAddress: string; deliveryCity: string; masked: boolean; maskReason?: string };
   vendor: { id: string; name: string; city: string };
   lines: { productName: string; emoji: string; quantity: number; unitPrice: number; customisation: string; total: number }[];
-  money: { subtotal: number; deliveryFee: number; tax: number; discount: number; total: number; platformFee: number; vendorNet: number; fxRateNgn: number };
+  money: { subtotal: number; deliveryFee: number; /** The part VeilWish keeps, on hub orders. */ deliveryFeeKept: number; /** A store's quote, which covers delivery. */ deliveryIncluded?: boolean; tax: number; discount: number; total: number; platformFee: number; vendorNet: number; fxRateNgn: number };
   gift: { giftMessage: string; personalisation: string; revealSender: boolean; discreetPackaging: boolean; hidePriceFromRecipient: boolean; budgetMin: number; budgetMax: number; viaWishlist: boolean };
   recipient: { onSecretWish: boolean; invitedAt: string | null; senderCanConfirm: boolean };
   delivery: {
     deliveryOption: string; deliveryDate: string | null; trackingReference: string | null; courier: string | null; deliveryEvidence: string | null; deliveredAt: string | null; senderApprovedAt: string | null;
     viaHub?: boolean; hubReceivedAt?: string | null; hubReceivedBy?: string | null; hubReadyAt?: string | null; monitoredBy?: string | null; lastCheckAt?: string | null; lastCheckNote?: string | null;
   };
-  verification: { state: string; attempts: number; maxAttempts: number; expiresAt: string } | null;
+  verification: { state: string; attempts: number; maxAttempts: number; expiresAt: string; printedAt: string | null; printedBy: string | null } | null;
+  /** canPrint: the card with the code can be printed (the parcel is still being packed). canReplace: it has left, so staff can give a new code. */
+  giftCard: { canPrint: boolean; canReplace: boolean };
   events: { id: string; at: string; title: string; detail: string; actor: string; internal: boolean }[];
   payments: { id: string; at: string; kind: string; amount: number; status: string; provider: string; providerReference: string; method: string; failureReason?: string }[];
   cases: { id: string; reference: string; type: string; status: string; reason: string; decision?: string }[];
   tickets: { id: string; reference: string; subject: string; status: string; priority: string }[];
   payout: { eligible: boolean; reason: string; reference?: string; status?: string; vendorNet: number };
   actions: OrderAction[];
+  /** When the store should accept by, while the order is waiting for it. */
+  acceptBy: string | null;
+  canReassign: boolean;
 };
 
 export default function OrderDetailPage() {
@@ -43,8 +50,14 @@ export default function OrderDetailPage() {
   const toast = useToast();
   const [action, setAction] = useState<OrderAction | null>(null);
   const [revealOpen, setRevealOpen] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
+  const [reassignOpen, setReassignOpen] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [newCode, setNewCode] = useState<string | null>(null);
+  const replace = useMutation((reason: string) => api<{ code: string; order: Detail }>(`/admin/orders/${id}/gift-card/new-code`, { method: "POST", body: { body: reason } }));
   const [note, setNote] = useState("");
   const reveal = useMutation((reason: string) => api<Detail>(`/admin/orders/${id}/reveal`, { method: "POST", body: { body: reason } }));
+  const checkPayment = useMutation(() => api<{ paid: boolean; message: string; order: Detail }>(`/admin/orders/${id}/check-payment`, { method: "POST" }));
   const addNote = useMutation(() => api<Detail>(`/admin/orders/${id}/notes`, { method: "POST", body: { body: note } }));
   const [revealed, setRevealed] = useState<Detail["people"] | null>(null);
 
@@ -52,6 +65,8 @@ export default function OrderDetailPage() {
   if (error || !fetched) return <ErrorState error={error} onRetry={reload} />;
   const d = fetched;
   const people = revealed ?? d.people;
+  const waiting = d.acceptBy != null;
+  const overdue = waiting && new Date(d.acceptBy!).getTime() < Date.now();
 
   return (
     <>
@@ -83,14 +98,47 @@ export default function OrderDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {d.actions.length === 0 && <p className="text-xs text-ink-400">No actions available for your role at this stage.</p>}
+          {d.status === "PaymentPending" && can("orders.manage") && (
+            <Button
+              loading={checkPayment.pending}
+              onClick={async () => {
+                const r = await checkPayment.run();
+                if (!r) return;
+                setData(r.order);
+                toast({ tone: r.paid ? "success" : "info", title: r.paid ? "Payment confirmed" : "Not paid yet", body: r.message });
+              }}
+            >
+              Check payment
+            </Button>
+          )}
+          {checkPayment.error && <p role="alert" className="w-full text-xs text-danger-700">{checkPayment.error.message}</p>}
+          {d.canReassign && <Button variant={waiting && !overdue ? "secondary" : "primary"} icon={Store} onClick={() => setReassignOpen(true)}>Give to another store</Button>}
+          {d.actions.length === 0 && !d.canReassign && <p className="text-xs text-ink-400">No actions available for your role at this stage.</p>}
           {d.actions.map((a, i) => (
-            <Button key={a.key} variant={i === 0 && !["cancel", "fraud-hold", "report-issue", "request-refund"].includes(a.key) ? "primary" : "secondary"} onClick={() => setAction(a)}>
+            <Button key={a.key} variant={i === 0 && !d.canReassign && !["cancel", "fraud-hold", "report-issue", "request-refund"].includes(a.key) ? "primary" : "secondary"} onClick={() => setAction(a)}>
               {a.label}
             </Button>
           ))}
         </div>
       </header>
+      {waiting ? (
+        <Notice className="mb-6" tone={overdue ? "warning" : "neutral"} title={overdue ? `${d.vendor.name} hasn't answered in time` : undefined}>
+          {overdue
+            ? "Call them, or give the order to another store. If they still don't answer, it's taken back and a refund case is opened."
+            : `${d.vendor.name} should accept this order ${timeAgo(d.acceptBy)}. We remind them halfway.`}
+        </Notice>
+      ) : d.canReassign && (
+        <Notice className="mb-6" tone="warning" title={`${d.vendor.name} isn't making this gift`}>
+          Give the order to another store, or refund it in <Link href="/refunds" className="font-semibold underline">Refunds &amp; Disputes</Link>.
+        </Notice>
+      )}
+      <ReassignDialog
+        open={reassignOpen}
+        onClose={() => setReassignOpen(false)}
+        orderId={d.id}
+        pays={fmt(d.money.vendorNet)}
+        onDone={(r) => { setData(r as Detail); setReassignOpen(false); toast({ tone: "success", title: `Given to ${(r as Detail).vendor.name}`, body: "They've been asked to accept it, and the sender has been told." }); }}
+      />
 
       <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
         <div className="space-y-6">
@@ -116,9 +164,9 @@ export default function OrderDetailPage() {
             <dl className="mx-5 mb-5 space-y-1.5 rounded-xl bg-ivory-100 p-4 text-sm">
               {[
                 ["Subtotal", fmt(d.money.subtotal)],
-                ["Delivery", fmt(d.money.deliveryFee)],
+                ["Delivery", d.money.deliveryIncluded ? "Included in the quote" : fmt(d.money.deliveryFee)],
                 ...(d.money.discount ? [["Discount", `−${fmt(d.money.discount)}`]] : []),
-                ["VAT (7.5%, sample rate)", fmt(d.money.tax)],
+                ["VAT (7.5%)", fmt(d.money.tax)],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between">
                   <dt className="text-ink-500">{k}</dt>
@@ -130,11 +178,17 @@ export default function OrderDetailPage() {
                 <dd className="tabular">{fmt(d.money.total)}</dd>
               </div>
               <div className="flex justify-between text-xs">
-                <dt className="text-ink-500">VeilWish (SecretWish) commission</dt>
+                <dt className="text-ink-500">VeilWish commission</dt>
                 <dd className="tabular text-success-700">{fmt(d.money.platformFee)}</dd>
               </div>
+              {d.money.deliveryFeeKept > 0 && (
+                <div className="flex justify-between text-xs">
+                  <dt className="text-ink-500">Delivery fee kept (delivered from the hub)</dt>
+                  <dd className="tabular text-success-700">{fmt(d.money.deliveryFeeKept)}</dd>
+                </div>
+              )}
               <div className="flex justify-between text-xs">
-                <dt className="text-ink-500">Vendor net (subtotal + delivery − commission)</dt>
+                <dt className="text-ink-500">Vendor net ({d.money.deliveryFeeKept > 0 || d.money.deliveryIncluded ? "subtotal − commission" : "subtotal + delivery − commission"})</dt>
                 <dd className="tabular">{fmt(d.money.vendorNet)}</dd>
               </div>
               <p className="pt-1 text-[11px] text-ink-400">Recorded FX: ₦{d.money.fxRateNgn.toLocaleString()} / $1</p>
@@ -148,7 +202,7 @@ export default function OrderDetailPage() {
               {can("orders.manage") && (
               <div className="mt-6 rounded-xl border border-dashed border-ink-200 p-3">
                 <label htmlFor="note" className="text-xs font-semibold text-ink-700">
-                  Add internal note <span className="font-normal text-ink-400">(visible to VeilWish (SecretWish) staff only)</span>
+                  Add internal note <span className="font-normal text-ink-400">(visible to VeilWish staff only)</span>
                 </label>
                 <Textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} className="mt-1.5 min-h-[64px]" />
                 <div className="mt-2 flex justify-end">
@@ -176,7 +230,7 @@ export default function OrderDetailPage() {
           </Card>
 
           <Card>
-            <CardHeader title="Payment history" description="Provider references are sandbox / simulated" />
+            <CardHeader title="Payment history" description="Each payment attempt and refund, with the payment engine's reference" />
             <div className="overflow-x-auto px-2 pb-3">
               <table className="w-full min-w-[520px] text-left text-[13px]">
                 <caption className="sr-only">Payments for this order</caption>
@@ -252,7 +306,7 @@ export default function OrderDetailPage() {
             <CardHeader title="Delivery" />
             <dl className="grid grid-cols-2 gap-4 p-5">
               <Stat label="Option" value={d.delivery.deliveryOption} />
-              <Stat label={d.delivery.deliveredAt ? "Delivered by" : "To be delivered by"} value={d.delivery.viaHub ? <Link href="/hub" className="font-semibold text-plum-700 hover:underline">A VeilWish (SecretWish) agent (via the hub)</Link> : "The vendor's courier"} />
+              <Stat label={d.delivery.deliveredAt ? "Delivered by" : "To be delivered by"} value={d.delivery.viaHub ? <Link href="/hub" className="font-semibold text-plum-700 hover:underline">A VeilWish agent (via the hub)</Link> : "The vendor's courier"} />
               {d.delivery.hubReceivedAt && <Stat label="Received at hub" value={`${dateTime(d.delivery.hubReceivedAt)}${d.delivery.hubReceivedBy ? ` by ${d.delivery.hubReceivedBy}` : ""}`} />}
               {d.delivery.hubReadyAt && <Stat label="Out for delivery" value={dateTime(d.delivery.hubReadyAt)} />}
               {(d.delivery.monitoredBy || d.delivery.lastCheckAt) && (
@@ -264,7 +318,7 @@ export default function OrderDetailPage() {
               <Stat className="col-span-2" label="Delivery evidence" value={d.delivery.deliveryEvidence ?? "—"} />
               {d.delivery.deliveredAt && <Stat className="col-span-2" label="Sender confirmed satisfied" value={d.delivery.senderApprovedAt ? `${dateTime(d.delivery.senderApprovedAt)} · payout hold lifted` : "Not yet · payout waits for the hold period"} />}
               <Stat className="col-span-2" label="Who confirms delivery" value={d.recipient.onSecretWish ? "Recipient, with their secret code (or staff with evidence)" : "Sender marks it received (or staff with evidence)"} />
-              {d.recipient.senderCanConfirm && <p className="col-span-2 text-xs text-ink-500">The recipient isn&apos;t on VeilWish (SecretWish), so the sender can mark this order received. Once either of you confirms, the other option disappears.</p>}
+              {d.recipient.senderCanConfirm && <p className="col-span-2 text-xs text-ink-500">The recipient isn&apos;t on VeilWish, so the sender can mark this order received. Once either of you confirms, the other option disappears.</p>}
               {d.recipient.invitedAt && <Stat className="col-span-2" label="Recipient invited to join" value={dateTime(d.recipient.invitedAt)} />}
               {d.verification && (
                 <Stat
@@ -277,10 +331,18 @@ export default function OrderDetailPage() {
                       </Badge>
                       <span className="text-xs font-normal text-ink-500">
                         {d.verification.attempts}/{d.verification.maxAttempts} failed attempts · expires {dateTime(d.verification.expiresAt)}
+                        {d.verification.printedAt && ` · made ${dateTime(d.verification.printedAt)} by ${d.verification.printedBy}`}
                       </span>
                     </span>
                   }
                 />
+              )}
+              {(d.giftCard.canPrint || d.giftCard.canReplace) && (
+                <div className="col-span-2 flex flex-wrap items-center gap-2">
+                  {d.giftCard.canPrint && <Button size="sm" variant="secondary" icon={Printer} onClick={() => setCardOpen(true)}>Print gift card</Button>}
+                  {d.giftCard.canReplace && <Button size="sm" variant="secondary" icon={KeyRound} onClick={() => setReplaceOpen(true)}>Issue a new code</Button>}
+                  <p className="text-xs text-ink-500">{d.giftCard.canPrint ? "The card goes inside the parcel before it leaves." : "For a recipient whose card is lost, damaged or expired."}</p>
+                </div>
               )}
             </dl>
           </Card>
@@ -332,6 +394,37 @@ export default function OrderDetailPage() {
       </div>
 
       <OrderActionDialog action={action} basePath="/admin" orderId={d.id} onClose={() => setAction(null)} />
+      <GiftCardDialog basePath="/admin" orderId={cardOpen ? d.id : null} onClose={() => { setCardOpen(false); reload(); }} />
+      <ConfirmDialog
+        open={replaceOpen}
+        onClose={() => setReplaceOpen(false)}
+        title="Issue a new secret code"
+        description="The code on the printed card stops working straight away. First make sure you're talking to the recipient and that the gift has reached them. Your name and reason are recorded in the audit log."
+        reasonLabel="Why, and how did you check who they are?"
+        reasonPlaceholder="e.g. Card damaged; called back on the number on the order"
+        confirmLabel="Issue new code"
+        pending={replace.pending}
+        error={replace.error?.message}
+        onConfirm={async (reason) => {
+          const r = await replace.run(reason);
+          if (r) {
+            setData(r.order);
+            setReplaceOpen(false);
+            setNewCode(r.code);
+          }
+        }}
+      />
+      <Modal
+        open={!!newCode}
+        onClose={() => setNewCode(null)}
+        size="sm"
+        title="New secret code"
+        description="Give it to the recipient now. It isn't shown again."
+        footer={<Button onClick={() => setNewCode(null)}>Done</Button>}
+      >
+        <p className="rounded-xl bg-ink-50 p-4 text-center font-mono text-2xl font-bold tracking-widest text-plum-900">{newCode}</p>
+        <p className="mt-3 text-sm text-ink-700">They enter it in their VeilWish account, under Your gifts.</p>
+      </Modal>
       <ConfirmDialog
         open={revealOpen}
         onClose={() => setRevealOpen(false)}

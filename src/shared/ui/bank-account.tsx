@@ -15,7 +15,7 @@ const stripeCountries: [string, string][] = [
 ];
 
 /**
- * Bank details for receiving money (a recipient's cash gifts or a store's payouts). When SecretWish has a payout engine for Nigerian
+ * Bank details for receiving money (a recipient's cash gifts or a store's payouts). When VeilWish has a payout engine for Nigerian
  * banks, the bank is chosen from its list and the account name comes from the bank itself, so money can't go to a mistyped account;
  * otherwise the details are typed in. People outside Nigeria can set up payouts with Stripe instead (connectFor).
  */
@@ -37,7 +37,7 @@ export function BankAccountForm({ endpoint, connectFor, onSaved, onCancel, submi
   const [country, setCountry] = useState("GB");
   const resolve = useMutation((bankCode: string, accountNumber: string) =>
     api<{ accountName: string }>("/payments/resolve-account", { method: "POST", body: { bankCode, accountNumber } }));
-  const save = useMutation(() => api(endpoint, { method: "PUT", body: { ...form, country: "NG" } }));
+  const save = useMutation(() => api<{ /** Nothing is paid into it until staff have checked it (stores only). */ held?: boolean }>(endpoint, { method: "PUT", body: { ...form, country: "NG" } }));
   const onboard = useMutation(() => api<{ url: string }>("/payments/connect/onboard", { method: "POST", body: { for: connectFor, country } }));
   const err = (k: string) => (save.error instanceof ApiError ? save.error.errors?.[k]?.[0] : undefined);
 
@@ -75,8 +75,9 @@ export function BankAccountForm({ endpoint, connectFor, onSaved, onCancel, submi
       className="grid gap-3"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (await save.run()) {
-          toast({ tone: "success", title: "Bank details saved", body: "Money will be sent to this account." });
+        const saved = await save.run();
+        if (saved) {
+          toast({ tone: "success", title: "Bank details saved", body: saved.held ? "We'll check it before paying into it." : "Money will be sent to this account." });
           setForm({ bankCode: "", bankName: "", accountName: "", accountNumber: "" });
           onSaved();
         }

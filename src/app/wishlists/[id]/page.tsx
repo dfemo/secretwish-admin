@@ -23,7 +23,7 @@ type Item = { id: string; kind: string; name: string; quantity: number; fulfille
 type Gift = { id: string; kind: "Order" | "Cash"; reference: string; amountUsd: number; at: string; status: string; sender: string; item: string | null };
 type Gifter = { sender: string; gifts: number; amountUsd: number; last: string };
 type Request = { id: string; reference: string; title: string; status: string; createdAt: string; budgetMin: number; budgetMax: number; quotes: number; accepted: boolean; sender: string };
-/** Thanks / NoLongerNeeded: closed by the owner with a message for gifters. Staff: closed by SecretWish with an internal reason. */
+/** Thanks / NoLongerNeeded: closed by the owner with a message for gifters. Staff: closed by VeilWish with an internal reason. */
 type Closed = { at: string; by: string; reason: string | null; kind: "Thanks" | "NoLongerNeeded" | "Staff"; byOwner: boolean; note: string | null; notePublic: boolean };
 type Detail = {
   id: string; title: string; description: string; occasion: string | null; eventDate: string | null; visibility: string; currency: string; createdAt: string;
@@ -31,7 +31,7 @@ type Detail = {
   state: "Open" | "Fulfilled" | "Closed";
   closed: Closed | null;
   isBirthday: boolean;
-  /** Blacklisted by SecretWish (the list itself, or its owner's account): nobody can gift from it. */
+  /** Blacklisted by VeilWish (the list itself, or its owner's account): nobody can gift from it. */
   blacklist: { list: boolean; owner: boolean; at: string; by: string | null; reason: string | null } | null;
   stats: {
     items: number; fulfilled: number; gifts: number; gifters: number; givenUsd: number;
@@ -77,7 +77,7 @@ export default function WishlistDetailPage() {
     ...d.requests.map((r) => ({ at: r.createdAt, title: `Sourcing request ${r.reference}`, detail: `${r.sender} asked vendors for “${r.title}” · ${r.quotes} quote${r.quotes === 1 ? "" : "s"} · ${r.status}` })),
     ...d.gifts.map((g) => ({ at: g.at, title: `${g.kind === "Cash" ? "Cash gift" : "Gift"} ${g.reference}`, detail: `${g.sender} · ${fmt(g.amountUsd)}${g.item ? ` · ${g.item}` : ""} · ${g.status}` })),
     ...d.unsuccessful.map((g) => ({ at: g.at, title: `${g.kind === "Cash" ? "Cash gift" : "Gift"} ${g.reference} didn't go through`, detail: `${g.sender} · ${fmt(g.amountUsd)} · ${g.status}` })),
-    ...(d.closed ? [{ at: d.closed.at, title: d.closed.byOwner ? "Closed by the owner" : "Closed by VeilWish (SecretWish)", detail: `${d.closed.by} · ${closureLabel[d.closed.kind]}` }] : []),
+    ...(d.closed ? [{ at: d.closed.at, title: d.closed.byOwner ? "Closed by the owner" : "Closed by VeilWish", detail: `${d.closed.by} · ${closureLabel[d.closed.kind]}` }] : []),
   ].sort((a, b) => a.at.localeCompare(b.at));
 
   const itemCols: Column<Item>[] = [
@@ -197,7 +197,7 @@ export default function WishlistDetailPage() {
             {d.closed.note && <span className="block font-display text-base italic">“{d.closed.note}”</span>}
             <span className="mt-1 block text-xs">
               {d.closed.notePublic ? "Their message is shown on the public wishlist." : "They kept their message off the public wishlist."}
-              {d.closed.kind === "Thanks" && " Everyone who gifted was sent it."} Nobody can gift from the list any more; only VeilWish (SecretWish) can reopen it.
+              {d.closed.kind === "Thanks" && " Everyone who gifted was sent it."} Nobody can gift from the list any more; only VeilWish can reopen it.
             </span>
           </Notice>
         ) : (

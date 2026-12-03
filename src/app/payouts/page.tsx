@@ -10,14 +10,19 @@ import { date } from "@/shared/lib/format";
 import { Badge, Button, Card, CardHeader, cx, EmptyState, ErrorState, KpiCard, Notice, PageHeader, PageSkeleton, StatusBadge, Tabs } from "@/shared/ui/primitives";
 import { ConfirmDialog, useToast } from "@/shared/ui/overlay";
 import { DataTable, type Column } from "@/shared/ui/data";
+import { AccountReviewDialog, type PayoutAccount } from "./account-review";
 
 type Pipeline = {
   vendor: { id: string; name: string; status: string };
+  /** Where the store is paid, and any new account still to check. */
+  account: PayoutAccount;
   eligibleOrders: number; gross: number; fees: number; net: number;
+  /** Refunds of orders the vendor was already paid for, and how much of them this payout takes. */
+  owed: number; deductions: number;
   blocked: { reason: string; count: number; amount: number }[];
   orders: { id: string; reference: string; status: string; deliveredAt?: string; deliveryEvidence?: string; senderApprovedAt?: string | null; net: number; eligible: boolean; reason: string }[];
 };
-type Payout = { id: string; reference: string; vendor: string; vendorId: string; orderReferences: string[]; gross: number; fees: number; adjustments: number; deductions: number; net: number; status: string; providerStatus: string; providerReference?: string; reconciliation: string; createdAt: string; paidAt?: string };
+type Payout = { id: string; reference: string; vendor: string; vendorId: string; orderReferences: string[]; gross: number; fees: number; adjustments: number; deductions: number; net: number; status: string; providerStatus: string; providerReference?: string; reconciliation: string; createdAt: string; paidAt?: string; /** A pretend transfer, confirmed by hand. */ simulated: boolean };
 type Data = { rules: { payoutHoldDays: number; requireDeliveryEvidenceForPayout: boolean; commissionRate: number }; pipeline: Pipeline[]; payouts: Payout[] };
 
 export default function PayoutsPage() {
@@ -28,6 +33,7 @@ export default function PayoutsPage() {
   const [tab, setTab] = useState<"pipeline" | "history">("pipeline");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [runFor, setRunFor] = useState<Pipeline | null>(null);
+  const [checking, setChecking] = useState<Pipeline | null>(null);
   const [resolve, setResolve] = useState<Payout | null>(null);
   const run = useMutation((vendorId: string) => api<{ reference: string; net: number; orders: number }>("/admin/payouts/run", { method: "POST", body: { vendorId } }));
   const callback = useMutation((id: string, status: string) => api(`/admin/payouts/${id}/provider-callback`, { method: "POST", body: { status } }));
@@ -39,6 +45,7 @@ export default function PayoutsPage() {
   const eligibleNet = data.pipeline.reduce((s, p) => s + p.net, 0);
   const blockedNet = data.pipeline.reduce((s, p) => s + p.blocked.reduce((a, b) => a + b.amount, 0), 0);
   const processing = data.payouts.filter((p) => p.status === "Processing");
+  const toCheck = data.pipeline.filter((p) => p.account.waiting).length;
   const exceptions = data.payouts.filter((p) => p.reconciliation === "Exception");
 
   const historyCols: Column<Payout>[] = [
@@ -56,7 +63,7 @@ export default function PayoutsPage() {
       key: "act",
       header: <span className="sr-only">Actions</span>,
       render: (p) =>
-        canAct && p.status === "Processing" ? (
+        canAct && p.status === "Processing" && p.simulated ? (
           <div className="flex gap-1">
             <Button size="sm" variant="subtle" onClick={async () => { if ((await callback.run(p.id, "success")) !== undefined) toast({ tone: "success", title: `${p.reference} confirmed by provider (simulated)` }); }}>Simulate success</Button>
             <Button size="sm" variant="ghost" onClick={async () => { if ((await callback.run(p.id, "failure")) !== undefined) toast({ tone: "error", title: `${p.reference} failed (simulated)`, body: "Orders returned to the pipeline." }); }}>Fail</Button>
@@ -69,10 +76,15 @@ export default function PayoutsPage() {
 
   return (
     <>
-      <PageHeader title="Vendor Payouts" description="Payouts are calculated from eligible orders and executed by the payment provider — VeilWish (SecretWish) never holds funds in this design." />
+      <PageHeader title="Vendor Payouts" description="Payouts are calculated from eligible orders and executed by the payment provider — VeilWish never holds funds in this design." />
       <Notice className="mb-6" tone="info" title="Eligibility rules (configurable in Settings)">
-        Delivered with evidence{data.rules.requireDeliveryEvidenceForPayout ? " (required)" : ""} · {data.rules.payoutHoldDays}-day hold after delivery · no open refund, dispute or chargeback · no fraud hold · vendor not suspended · payment settled. Commission {Math.round(data.rules.commissionRate * 100)}%. Provider calls are simulated.
+        Delivered with evidence{data.rules.requireDeliveryEvidenceForPayout ? " (required)" : ""} · {data.rules.payoutHoldDays}-day hold after delivery · no open refund, dispute or chargeback · no fraud hold · vendor not suspended · payment settled · payout account checked. Commission {Math.round(data.rules.commissionRate * 100)}%. Vendors get the delivery fee unless the gift is delivered from the hub. If an order is refunded after its vendor was paid, their share comes out of their next payouts.
       </Notice>
+      {toCheck > 0 && (
+        <Notice className="mb-6" tone="warning" title={`${toCheck} new payout ${toCheck === 1 ? "account" : "accounts"} to check`}>
+          A store can&apos;t be paid into a new account until someone has checked it. Look for &ldquo;New account&rdquo; in the list below.
+        </Notice>
+      )}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard tint="sage" icon={HandCoins} label="Eligible now (net)" value={fmt(eligibleNet)} hint={`${data.pipeline.filter((p) => p.eligibleOrders > 0).length} vendors`} />
         <KpiCard tint="gold" label="Blocked / pending" value={fmt(blockedNet)} hint="Hold period, cases, evidence…" />
@@ -91,17 +103,20 @@ export default function PayoutsPage() {
                   <button type="button" onClick={() => setExpanded(expanded === p.vendor.id ? null : p.vendor.id)} aria-expanded={expanded === p.vendor.id} className="flex min-w-[200px] flex-1 items-center gap-2 text-left">
                     <ChevronDown className={cx("size-4 text-ink-400 transition-transform", expanded === p.vendor.id && "rotate-180")} aria-hidden />
                     <span>
-                      <span className="font-semibold">{p.vendor.name}</span> {p.vendor.status === "Suspended" && <Badge tone="danger">Suspended</Badge>}
+                      <span className="font-semibold">{p.vendor.name}</span> {p.vendor.status === "Suspended" && <Badge tone="danger">Suspended</Badge>} {p.account.waiting && <Badge tone="warning">New account</Badge>}
                       <span className="block text-xs text-ink-500">{p.blocked.map((b) => `${b.count} ${b.reason.toLowerCase()}`).join(" · ") || "Nothing blocked"}</span>
+                      <span className="block text-xs text-ink-500">{p.account.paysTo ? `Pays to ${p.account.paysTo.label}` : p.account.held ? "Payouts wait until the new account is checked" : "No payout account yet"}</span>
                     </span>
                   </button>
                   <dl className="flex gap-6 text-right text-[13px]">
                     <div><dt className="text-[11px] text-ink-500">Eligible orders</dt><dd className="font-semibold tabular">{p.eligibleOrders}</dd></div>
                     <div><dt className="text-[11px] text-ink-500">Gross</dt><dd className="tabular">{fmt(p.gross)}</dd></div>
                     <div><dt className="text-[11px] text-ink-500">Fees</dt><dd className="tabular text-ink-500">−{fmt(p.fees)}</dd></div>
+                    {p.owed > 0 && <div><dt className="text-[11px] text-ink-500">Refunds owed</dt><dd className="tabular text-danger-700">−{fmt(p.owed)}</dd></div>}
                     <div><dt className="text-[11px] text-ink-500">Net payable</dt><dd className="font-semibold tabular">{fmt(p.net)}</dd></div>
                   </dl>
-                  <Button size="sm" icon={Play} disabled={!canAct || p.eligibleOrders === 0} onClick={() => setRunFor(p)}>
+                  {p.account.waiting && canAct && <Button size="sm" variant="secondary" onClick={() => setChecking(p)}>Check account</Button>}
+                  <Button size="sm" icon={Play} disabled={!canAct || p.eligibleOrders === 0 || (p.account.held && p.net > 0)} onClick={() => setRunFor(p)}>
                     Initiate payout
                   </Button>
                 </div>
@@ -145,12 +160,16 @@ export default function PayoutsPage() {
         description={
           runFor && (
             <div className="space-y-2">
-              <p>{runFor.eligibleOrders} eligible orders will be batched and submitted to the payment provider&apos;s transfer API (simulated). Eligibility is re-checked on the server at submission time.</p>
+              <p>{runFor.eligibleOrders} eligible orders will be batched and sent by the payment provider. Eligibility is re-checked on the server at submission time.</p>
               <dl className="rounded-xl bg-ivory-100 p-3 text-[13px]">
                 <div className="flex justify-between"><dt>Gross</dt><dd className="tabular">{fmt(runFor.gross)}</dd></div>
-                <div className="flex justify-between"><dt>VeilWish (SecretWish) fees</dt><dd className="tabular">−{fmt(runFor.fees)}</dd></div>
+                <div className="flex justify-between"><dt>VeilWish fees</dt><dd className="tabular">−{fmt(runFor.fees)}</dd></div>
+                {runFor.deductions > 0 && <div className="flex justify-between"><dt>Refunds of earlier orders</dt><dd className="tabular">−{fmt(runFor.deductions)}</dd></div>}
                 <div className="flex justify-between border-t border-ink-200 pt-1 font-semibold"><dt>Net payable</dt><dd className="tabular">{fmt(runFor.net)}</dd></div>
+                {runFor.account.paysTo && runFor.net > 0 && <div className="flex justify-between gap-3"><dt>Pays to</dt><dd className="text-right">{runFor.account.paysTo.label}{runFor.account.paysTo.name && <span className="block text-xs break-all text-ink-500">{runFor.account.paysTo.name}</span>}</dd></div>}
               </dl>
+              {runFor.net <= 0 && <p>Nothing will be sent: all of it goes towards refunds the vendor owes for.</p>}
+              {runFor.owed > runFor.deductions && <p>{fmt(runFor.owed - runFor.deductions)} is still owed after this and waits for the next payout.</p>}
             </div>
           )
         }
@@ -158,12 +177,13 @@ export default function PayoutsPage() {
           if (!runFor) return;
           const r = await run.run(runFor.vendor.id);
           if (r) {
-            toast({ tone: "success", title: `${r.reference} submitted (simulated)`, body: `${r.orders} orders · ${fmt(r.net)}` });
+            toast({ tone: "success", title: `${r.reference} recorded`, body: `${r.orders} orders · ${fmt(r.net)}` });
             setRunFor(null);
             setTab("history");
           }
         }}
       />
+      <AccountReviewDialog vendor={checking?.vendor ?? null} account={checking?.account ?? null} onClose={() => setChecking(null)} onDone={() => { setChecking(null); reload(); }} />
       <ConfirmDialog
         open={!!resolve}
         onClose={() => setResolve(null)}

@@ -56,6 +56,9 @@ export function PaymentEngineSettings() {
           <span className="text-ink-500">Every webhook from the engines and what happened to it, under Money → Webhooks.</span>
           <ArrowRight className="ml-auto size-4 text-ink-400" aria-hidden />
         </Link>
+        {data && !data.providers.some((p) => p.usable) && (
+          <Notice tone="warning" icon={ShieldAlert} title="Nobody can pay yet">No payment engine is on. Add an engine&apos;s keys below and switch on “Offer to senders”. An engine that&apos;s off never shows at checkout.</Notice>
+        )}
         {data?.providers.map((p) => <ProviderCard key={p.provider} p={p} data={data} onSaved={reload} />)}
       </div>
     </Card>
@@ -135,7 +138,9 @@ function ProviderCard({ p, data, onSaved }: { p: Provider; data: Data; onSaved: 
         {p.updatedBy && <span className="ml-auto text-xs text-ink-400">Changed by {p.updatedBy}</span>}
       </div>
       {simulated ? (
-        <p className="mt-1 text-sm text-ink-500">Shows &ldquo;Simulate successful payment&rdquo; at checkout. Handy for demos; switch it off once real engines are set up.</p>
+        <p className="mt-1 text-sm text-ink-500">
+          Shows “Simulate successful payment” at checkout. Only available because this is a demo.
+        </p>
       ) : (
         <p className="mt-1 text-xs text-ink-500">Keys are in {h.dashboard}.</p>
       )}
