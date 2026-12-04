@@ -1,20 +1,17 @@
 /** An ISO currency code offered by the API (/meta currencies), e.g. "NGN", "USD", "GHS". */
 export type Currency = string;
 
-/** Currencies usually shown without decimals because their units are small. */
-const wholeUnits = new Set(["NGN", "KES", "GHS"]);
 const locales: Record<string, string> = { NGN: "en-NG", GHS: "en-GH", KES: "en-KE", ZAR: "en-ZA", GBP: "en-GB", EUR: "en-IE", CAD: "en-CA", USD: "en-US" };
 
-/** Formats an amount already in `currency` (e.g. a budget exactly as the sender typed it). */
+/** Always with two decimals (₦6,000,004.00) unless compact. Formats an amount already in `currency` (e.g. a budget exactly as the sender typed it). */
 export function moneyIn(amount: number | null | undefined, currency: Currency = "USD", opts?: { compact?: boolean }) {
   if (amount === null || amount === undefined || Number.isNaN(amount)) return "—";
-  const whole = wholeUnits.has(currency);
   return new Intl.NumberFormat(locales[currency] ?? "en-US", {
     style: "currency",
     currency,
     notation: opts?.compact ? "compact" : "standard",
-    maximumFractionDigits: opts?.compact ? 1 : whole ? 0 : 2,
-    minimumFractionDigits: opts?.compact ? 0 : whole ? 0 : 2,
+    maximumFractionDigits: opts?.compact ? 1 : 2,
+    minimumFractionDigits: opts?.compact ? 0 : 2,
   }).format(amount);
 }
 

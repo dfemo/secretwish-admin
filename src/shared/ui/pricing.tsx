@@ -79,9 +79,7 @@ type CardsProps = {
 };
 
 /** Plan cards with a folder-tab label, the price for the chosen billing period and a tick/cross checklist of every feature. */
-export function PricingCards({ catalog, billing, format: formatRaw, currencyNote, current, action, className }: CardsProps) {
-  // Big prices read better without empty cents: $5.00 → $5 (but $9.58 stays).
-  const format = (usd: number) => formatRaw(usd).replace(/[.,]00(?=\D*$)/, "");
+export function PricingCards({ catalog, billing, format, currencyNote, current, action, className }: CardsProps) {
   const mine = parsePlanCode(current);
   const count = catalog.plans.length;
   // Columns follow the space the cards actually have (a container query), so they fit beside a sidebar too.
@@ -159,11 +157,11 @@ function PlanCard({
         <h3 className="-mt-4 text-center text-xl font-medium">{plan.name}</h3>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
           {yearly && saving > 0 && (
-            <span className={cx("text-4xl font-light tracking-tight line-through decoration-2 tabular sm:text-5xl", dark ? "text-plum-300" : "text-ink-300")}>
+            <span className={cx("text-2xl font-light tracking-tight line-through decoration-2 tabular", dark ? "text-plum-300" : "text-ink-300")}>
               {format(plan.monthlyPriceUsd)}
             </span>
           )}
-          <span className={cx("text-4xl font-light tracking-tight tabular sm:text-5xl", dark && "text-gold-300")}>{format(perMonth)}</span>
+          <span className={cx("text-4xl font-light tracking-tight tabular", dark && "text-gold-300")}>{format(perMonth)}</span>
           <span className={cx("text-left text-[13px] leading-snug whitespace-nowrap", dark ? "text-gold-300" : "text-ink-500")}>
             {plan.isFree ? <>free<br />forever</> : <>/ month{currencyNote ? ` ${currencyNote}` : ""}<br />{yearly ? `${format(plan.yearlyPriceUsd)} billed yearly` : "billed monthly"}</>}
           </span>

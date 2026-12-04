@@ -29,7 +29,7 @@ export function TotalCard({ label, total, countLabel, name, note, className }: {
   // Gifts but no amount means every price is hidden from them; "0" would look like they'd received nothing.
   const amount = total.gifts > 0 && total.amountUsd === 0 ? "Priceless" : fmt(total.amountUsd);
   // Long amounts shrink to stay inside the card.
-  const size = Math.min(44, 560 / amount.length);
+  const size = Math.min(44, 500 / amount.length);
   return (
     <figure className={cx("overflow-hidden rounded-[28px] bg-[#050b1c] text-white", className)}>
       <svg viewBox="0 0 460 372" className="mx-auto block w-full max-w-[480px]" role="img" aria-label={`${label}: ${amount}. ${countLabel}: ${total.gifts}.`} fontFamily="var(--font-sans)">
