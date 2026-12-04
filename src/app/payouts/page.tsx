@@ -22,7 +22,7 @@ type Pipeline = {
   blocked: { reason: string; count: number; amount: number }[];
   orders: { id: string; reference: string; status: string; deliveredAt?: string; deliveryEvidence?: string; senderApprovedAt?: string | null; net: number; eligible: boolean; reason: string }[];
 };
-type Payout = { id: string; reference: string; vendor: string; vendorId: string; orderReferences: string[]; gross: number; fees: number; adjustments: number; deductions: number; net: number; status: string; providerStatus: string; providerReference?: string; reconciliation: string; createdAt: string; paidAt?: string; /** A pretend transfer, confirmed by hand. */ simulated: boolean; /** The engine never answered, so it may not have gone. */ unconfirmed?: boolean };
+type Payout = { id: string; reference: string; vendor: string; vendorId: string; orderReferences: string[]; gross: number; fees: number; adjustments: number; deductions: number; net: number; status: string; providerStatus: string; providerReference?: string; reconciliation: string; createdAt: string; paidAt?: string; /** A pretend transfer, confirmed by hand. */ simulated: boolean; /** The engine never answered, so it may not have gone. */ unconfirmed?: boolean; /** It was really sent and isn't closed, so staff can mark it received. */ canMark?: boolean };
 type Data = { rules: { payoutHoldDays: number; requireDeliveryEvidenceForPayout: boolean; commissionRate: number }; pipeline: Pipeline[]; payouts: Payout[] };
 
 export default function PayoutsPage() {
@@ -35,10 +35,12 @@ export default function PayoutsPage() {
   const [runFor, setRunFor] = useState<Pipeline | null>(null);
   const [checking, setChecking] = useState<Pipeline | null>(null);
   const [resolve, setResolve] = useState<Payout | null>(null);
+  const [received, setReceived] = useState<Payout | null>(null);
   const [notSent, setNotSent] = useState<Payout | null>(null);
   const run = useMutation((vendorId: string) => api<{ reference: string; net: number; orders: number }>("/admin/payouts/run", { method: "POST", body: { vendorId } }));
   const callback = useMutation((id: string, status: string) => api(`/admin/payouts/${id}/provider-callback`, { method: "POST", body: { status } }));
   const reconcile = useMutation((id: string, body: string) => api(`/admin/payouts/${id}/reconcile`, { method: "POST", body: { body } }));
+  const markReceived = useMutation((id: string, note: string) => api(`/admin/payouts/${id}/mark-received`, { method: "POST", body: { note } }));
   const canAct = can("payouts.manage");
 
   if (loading) return <PageSkeleton />;
@@ -69,10 +71,12 @@ export default function PayoutsPage() {
             <Button size="sm" variant="subtle" onClick={async () => { if ((await callback.run(p.id, "success")) !== undefined) toast({ tone: "success", title: `${p.reference} confirmed by provider (simulated)` }); }}>Simulate success</Button>
             <Button size="sm" variant="ghost" onClick={async () => { if ((await callback.run(p.id, "failure")) !== undefined) toast({ tone: "error", title: `${p.reference} failed (simulated)`, body: "Orders returned to the pipeline." }); }}>Fail</Button>
           </div>
-        ) : canAct && p.unconfirmed ? (
-          <Button size="sm" variant="secondary" onClick={() => setNotSent(p)}>It wasn&apos;t sent</Button>
-        ) : canAct && p.reconciliation === "Exception" ? (
-          <Button size="sm" variant="secondary" onClick={() => setResolve(p)}>Resolve</Button>
+        ) : canAct && (p.canMark || p.unconfirmed || p.reconciliation === "Exception") ? (
+          <div className="flex flex-wrap gap-1">
+            {p.canMark && <Button size="sm" variant="secondary" onClick={() => { markReceived.setError(null); setReceived(p); }}>Mark as received</Button>}
+            {p.unconfirmed && <Button size="sm" variant="ghost" onClick={() => setNotSent(p)}>It wasn&apos;t sent</Button>}
+            {p.reconciliation === "Exception" && <Button size="sm" variant="ghost" onClick={() => setResolve(p)}>Resolve</Button>}
+          </div>
         ) : null,
     },
   ];
@@ -187,6 +191,23 @@ export default function PayoutsPage() {
         }}
       />
       <AccountReviewDialog vendor={checking?.vendor ?? null} account={checking?.account ?? null} onClose={() => setChecking(null)} onDone={() => { setChecking(null); reload(); }} />
+      <ConfirmDialog
+        open={!!received}
+        onClose={() => setReceived(null)}
+        title={`Mark ${received?.reference} as received`}
+        description={`${received?.vendor} has the ${received ? fmt(received.net) : ""}. This closes the payout, whatever the payment engine's webhook says now or later, and its orders can't be paid out again. Check the money really arrived first.`}
+        reasonLabel="How do you know it arrived? (recorded in the audit log)"
+        confirmLabel="Mark as received and close"
+        pending={markReceived.pending}
+        error={markReceived.error?.errors?.note?.[0] ?? markReceived.error?.message}
+        onConfirm={async (note) => {
+          if (received && (await markReceived.run(received.id, note)) !== undefined) {
+            toast({ tone: "success", title: `${received.reference} received and closed`, body: "The vendor has been told." });
+            setReceived(null);
+            reload();
+          }
+        }}
+      />
       <ConfirmDialog
         open={!!notSent}
         onClose={() => { setNotSent(null); callback.setError(null); }}

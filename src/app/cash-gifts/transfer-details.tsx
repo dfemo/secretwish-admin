@@ -36,6 +36,7 @@ const look: Record<string, { label: string; icon: LucideIcon; tone: string }> = 
   Received: { label: "Recipient confirmed it arrived", icon: BadgeCheck, tone: "bg-success-50 text-success-700" },
   Confirmed: { label: "Marked received by staff", icon: BadgeCheck, tone: "bg-success-50 text-success-700" },
   Refunded: { label: "Refunded to the sender", icon: BadgeCheck, tone: "bg-ink-100 text-ink-700" },
+  ClosedByStaff: { label: "Marked received and closed by staff", icon: BadgeCheck, tone: "bg-success-50 text-success-700" },
   ClosedByRecipient: { label: "Closed by the recipient's confirmation", icon: BadgeCheck, tone: "bg-success-50 text-success-700" },
 };
 
@@ -51,7 +52,7 @@ export function TransferDetails({ id, onClose, onChanged, startMarking = false }
   // Opening it from the list's "Mark as received" button goes straight to the form.
   const [openedFor, setOpenedFor] = useState<string | null>(null);
   if (id !== openedFor) { setOpenedFor(id); setMarking(startMarking); setNote(""); }
-  const mark = useMutation((gid: string, text: string) => api(`/admin/cash-gifts/${gid}/mark-transferred`, { method: "POST", body: { note: text } }));
+  const mark = useMutation((gid: string, text: string) => api(`/admin/cash-gifts/${gid}/mark-received`, { method: "POST", body: { note: text } }));
   const [answer, setAnswer] = useState<{ id: string; status: string; succeeded: boolean | null; message: string | null } | null>(null);
 
   return (
@@ -73,24 +74,25 @@ export function TransferDetails({ id, onClose, onChanged, startMarking = false }
         <div className="mb-4 rounded-2xl border border-ink-100 p-4">
           {!marking ? (
             <div className="flex flex-wrap items-center gap-2 text-sm text-ink-700">
-              <span>{t.gateway ?? "The engine"}&apos;s dashboard shows it settled, but it&apos;s still sending here?</span>
-              <Button size="sm" variant="secondary" icon={BadgeCheck} onClick={() => setMarking(true)}>Mark as received by recipient</Button>
+              <span>{t.status === "PaidOut" ? "The recipient has the money but hasn't confirmed?" : `The money arrived, but ${t.gateway ?? "the engine"} hasn't said so here?`}</span>
+              <Button size="sm" variant="secondary" icon={BadgeCheck} onClick={() => setMarking(true)}>Mark as received</Button>
             </div>
           ) : (
             <form className="grid gap-3" onSubmit={async (e) => {
               e.preventDefault();
               if ((await mark.run(t.id, note)) !== undefined) {
-                toast({ tone: "success", title: `${t.reference}: received by recipient, awaiting confirmation`, body: "The recipient was asked to confirm it arrived." });
+                toast({ tone: "success", title: `${t.reference} received and closed`, body: "The recipient and the sender have been told it was delivered." });
                 setMarking(false); setNote(""); reload(); onChanged();
               }
             }}>
-              <Field label="How do you know it settled?" hint={`E.g. "${t.gateway} dashboard shows transfer ${t.transferId ?? "…"} successful". Kept on the timeline and in the audit log.`}
+              <p className="text-sm text-ink-700">This closes the cash gift, whatever {t.gateway ?? "the engine"}&apos;s webhook says now or later. It can&apos;t be sent again or refunded after that, so check the money really arrived.</p>
+              <Field label="How do you know it arrived?" hint={`E.g. "${t.gateway} dashboard shows transfer ${t.transferId ?? "…"} successful". Kept on the timeline and in the audit log.`}
                 error={mark.error?.errors?.note?.[0]}>
                 {(fid, d) => <Textarea id={fid} aria-describedby={d} required minLength={5} maxLength={300} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}
               </Field>
               {mark.error && !mark.error.errors && <Notice tone="danger">{mark.error.message}</Notice>}
               <div className="flex gap-2">
-                <Button type="submit" size="sm" icon={BadgeCheck} loading={mark.pending}>Mark as received</Button>
+                <Button type="submit" size="sm" icon={BadgeCheck} loading={mark.pending}>Mark as received and close</Button>
                 <Button size="sm" variant="ghost" onClick={() => { setMarking(false); mark.setError(null); }}>Cancel</Button>
               </div>
             </form>
@@ -130,10 +132,10 @@ export function TransferDetails({ id, onClose, onChanged, startMarking = false }
           ) : t.pending && (
             <Notice tone="info" icon={ArrowRightLeft} title="Waiting for the bank">
               Sent {t.transferSubmittedAt ? timeAgo(t.transferSubmittedAt) : ""} with {t.gateway}. It&apos;s marked received when {t.gateway}&apos;s webhook arrives, when
-              VeilWish checks with {t.gateway} (every few minutes, or now with the button below), when the recipient confirms it arrived, or when you mark it received above.
+              VeilWish checks with {t.gateway} (every few minutes, or now with the button below), when the recipient confirms it arrived, or when you mark it received above, which closes it.
             </Notice>
           )}
-          {t.failureReason && t.status === "PayoutPending" && !t.pending && <Notice tone="danger">{t.failureReason}. It can be sent again from the list.</Notice>}
+          {t.failureReason && t.status === "PayoutPending" && !t.pending && <Notice tone="danger">{t.failureReason}. It can be sent again from the list. If the money did arrive, mark it received above instead.</Notice>}
 
           <ol className="relative space-y-4 border-l border-ink-100 pl-6">
             {t.steps.map((s, i) => {

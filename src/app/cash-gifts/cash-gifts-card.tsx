@@ -52,7 +52,7 @@ function engineText(e: PayoutEngines | null | undefined) {
 }
 
 const statusTone: Record<string, "success" | "warning" | "neutral" | "danger" | "plum"> = { Received: "success", PaidOut: "plum", PayoutPending: "warning", PaymentPending: "neutral", Failed: "danger", Paid: "plum", Refunded: "neutral" };
-const statusLabel: Record<string, string> = { PayoutPending: "Paid · to transfer", PaidOut: "Received by recipient · awaiting confirmation", Received: "Received by recipient", PaymentPending: "Not paid", Failed: "Failed", Paid: "Paid", Refunded: "Refunded to sender" };
+const statusLabel: Record<string, string> = { PayoutPending: "Paid · to transfer", PaidOut: "Received by recipient · awaiting confirmation", Received: "Received · closed", PaymentPending: "Not paid", Failed: "Failed", Paid: "Paid", Refunded: "Refunded to sender" };
 
 /** Admin → Money → Cash gifts: money senders gave instead of gifts, the VeilWish fee, the transfer and the recipient's receipt. */
 export function CashGiftsCard() {
@@ -109,6 +109,7 @@ export function CashGiftsCard() {
             : g.transferPending && <p className="text-[11px] text-plum-700">{g.sentCurrency ? `${moneyIn(g.sentAmount, g.sentCurrency)} sent` : "Sent"} with {g.transferGateway} · waiting for the bank{g.transferSubmittedAt && ` · ${timeAgo(g.transferSubmittedAt)}`}</p>}
           {g.status === "PayoutPending" && !g.transferPending && g.failureReason && <p className="max-w-[240px] text-[11px] text-danger-700">{g.failureReason}. You can try again.</p>}
           {g.processedBy && <p className="text-[11px] text-ink-500">Sent by {g.processedBy}{g.transferGateway && ` with ${g.transferGateway}`}{g.paidOutAt && ` · ${dateTime(g.paidOutAt)}`}</p>}
+          {g.status === "Received" && !g.receivedAt && <p className="text-[11px] text-success-700">Closed by staff</p>}
           {g.receivedAt && <p className="text-[11px] text-success-700">Confirmed {dateTime(g.receivedAt)}</p>}
           {g.thankYouNote && <p className="max-w-[220px] text-[11px] text-ink-700 italic">“{g.thankYouNote}”</p>}
         </div>
@@ -121,13 +122,11 @@ export function CashGiftsCard() {
       render: (g) => (
         <div className="flex flex-wrap justify-end gap-1">
           {g.canRefund && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => { refund.setError(null); setHow(newRefundHow); setRefunding(g); }}>Refund</Button>}
+          {g.canMark && (
+            <Button size="sm" variant="secondary" icon={BadgeCheck} title="The recipient has the money: close it, whatever the payment engine's webhook said" onClick={() => open(g.id, true)}>Mark as received</Button>
+          )}
           {g.transferPending ? (
-          <div className="flex flex-wrap justify-end gap-1">
-            {g.canMark && (
-              <Button size="sm" variant="secondary" icon={BadgeCheck} title="The engine's dashboard shows it settled: mark it received and ask the recipient to confirm" onClick={() => open(g.id, true)}>Mark as received</Button>
-            )}
-            <Button size="sm" variant="ghost" icon={ListTree} onClick={() => open(g.id)}>Details</Button>
-          </div>
+          <Button size="sm" variant="ghost" icon={ListTree} onClick={() => open(g.id)}>Details</Button>
         ) : g.status !== "PayoutPending" ? (
           g.transferGateway || g.status !== "PaymentPending" ? <Button size="sm" variant="ghost" icon={ListTree} onClick={() => open(g.id)}>Details</Button> : null
         ) : g.hasBankDetails ? (
