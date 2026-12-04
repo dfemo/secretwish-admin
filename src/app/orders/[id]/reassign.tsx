@@ -33,7 +33,7 @@ function Form({ orderId, pays, onDone, onClose }: { orderId: string; pays: strin
       <SearchInput value={search} onChange={setSearch} label="Search stores" placeholder="Store name or city" />
       {loading && !data && <Spinner />}
       {error && <ErrorState error={error} onRetry={reload} />}
-      {data?.length === 0 && <EmptyState title="No stores match" description="Only approved stores with an account can be asked." />}
+      {data?.length === 0 && <EmptyState title="No stores match" description="Only approved stores with an account can be asked, and never the recipient's or sender's own store." />}
       {!!data?.length && (
         <ul role="radiogroup" aria-label="Store" className="max-h-64 space-y-2 overflow-y-auto p-0.5">
           {data.map((s) => (
