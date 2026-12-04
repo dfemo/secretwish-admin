@@ -30,7 +30,7 @@ type Detail = {
   };
   verification: { state: string; attempts: number; maxAttempts: number; expiresAt: string; printedAt: string | null; printedBy: string | null } | null;
   /** canPrint: the card with the code can be printed (the parcel is still being packed). canReplace: it has left, so staff can give a new code. */
-  giftCard: { canPrint: boolean; canReplace: boolean };
+  giftCard: { canPrint: boolean; printed: boolean; canReplace: boolean };
   events: { id: string; at: string; title: string; detail: string; actor: string; internal: boolean }[];
   payments: { id: string; at: string; kind: string; amount: number; status: string; provider: string; providerReference: string; method: string; failureReason?: string }[];
   cases: { id: string; reference: string; type: string; status: string; reason: string; decision?: string }[];
@@ -41,6 +41,9 @@ type Detail = {
   acceptBy: string | null;
   canReassign: boolean;
 };
+
+/** Steps that send the parcel out to the recipient. */
+const NEEDS_CARD = ["hub-ready", "dispatch", "redispatch"];
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -67,6 +70,11 @@ export default function OrderDetailPage() {
   const people = revealed ?? d.people;
   const waiting = d.acceptBy != null;
   const overdue = waiting && new Date(d.acceptBy!).getTime() < Date.now();
+  // The parcel can't leave without its card, so sending it out opens the card first.
+  const cardFirst = d.giftCard.canPrint && !d.giftCard.printed;
+  const printFirst = () => {
+    setCardOpen(true);
+  };
 
   return (
     <>
@@ -114,8 +122,11 @@ export default function OrderDetailPage() {
           {checkPayment.error && <p role="alert" className="w-full text-xs text-danger-700">{checkPayment.error.message}</p>}
           {d.canReassign && <Button variant={waiting && !overdue ? "secondary" : "primary"} icon={Store} onClick={() => setReassignOpen(true)}>Give to another store</Button>}
           {d.actions.length === 0 && !d.canReassign && <p className="text-xs text-ink-400">No actions available for your role at this stage.</p>}
+          {d.giftCard.canPrint && (
+            <Button variant={d.giftCard.printed ? "secondary" : "primary"} icon={Printer} onClick={() => setCardOpen(true)}>{d.giftCard.printed ? "Print card again" : "Print gift card"}</Button>
+          )}
           {d.actions.map((a, i) => (
-            <Button key={a.key} variant={i === 0 && !d.canReassign && !["cancel", "fraud-hold", "report-issue", "request-refund"].includes(a.key) ? "primary" : "secondary"} onClick={() => setAction(a)}>
+            <Button key={a.key} variant={i === 0 && !d.canReassign && !cardFirst && !["cancel", "fraud-hold", "report-issue", "request-refund"].includes(a.key) ? "primary" : "secondary"} onClick={() => (cardFirst && NEEDS_CARD.includes(a.key) ? printFirst() : setAction(a))}>
               {a.label}
             </Button>
           ))}
@@ -339,7 +350,7 @@ export default function OrderDetailPage() {
               )}
               {(d.giftCard.canPrint || d.giftCard.canReplace) && (
                 <div className="col-span-2 flex flex-wrap items-center gap-2">
-                  {d.giftCard.canPrint && <Button size="sm" variant="secondary" icon={Printer} onClick={() => setCardOpen(true)}>Print gift card</Button>}
+                  {d.giftCard.canPrint && <Button size="sm" variant="secondary" icon={Printer} onClick={() => setCardOpen(true)}>{d.giftCard.printed ? "Print card again" : "Print gift card"}</Button>}
                   {d.giftCard.canReplace && <Button size="sm" variant="secondary" icon={KeyRound} onClick={() => setReplaceOpen(true)}>Issue a new code</Button>}
                   <p className="text-xs text-ink-500">{d.giftCard.canPrint ? "The card goes inside the parcel before it leaves." : "For a recipient whose card is lost, damaged or expired."}</p>
                 </div>

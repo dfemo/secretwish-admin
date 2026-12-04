@@ -97,6 +97,7 @@ export default function HubPage() {
             const total = g.waiting.inbound + g.waiting.atHub + g.waiting.ready;
             const atHub = g.orders.filter((o) => o.status === "AtHub");
             const toPrint = atHub.filter((o) => o.canPrintCard);
+            const unprinted = toPrint.some((o) => !o.cardPrinted);
             return (
               <li key={g.key}>
                 <Card className="overflow-hidden">
@@ -133,7 +134,8 @@ export default function HubPage() {
                         <Button
                           size="sm"
                           icon={PackageCheck}
-                          disabled={g.waiting.inbound > 0}
+                          disabled={g.waiting.inbound > 0 || unprinted}
+                          title={unprinted ? "Print every gift card first" : undefined}
                           loading={readyAll.pending}
                           onClick={async () => {
                             const n = await readyAll.run(atHub);
@@ -163,7 +165,7 @@ export default function HubPage() {
                         </div>
                         <StatusBadge status={o.status} />
                         {data.canManage && o.canPrintCard && (
-                          <Button size="sm" variant={o.cardPrinted ? "ghost" : "secondary"} icon={Printer} onClick={() => setCardFor(o.id)}>
+                          <Button size="sm" variant={o.cardPrinted ? "ghost" : "primary"} icon={Printer} onClick={() => setCardFor(o.id)}>
                             {o.cardPrinted ? "Print card again" : "Print gift card"}
                           </Button>
                         )}
@@ -171,7 +173,11 @@ export default function HubPage() {
                           o.actions
                             .filter((a) => ["hub-receive", "hub-ready", "confirm-delivery", "report-issue"].includes(a.key))
                             .map((a) => (
-                              <Button key={a.key} size="sm" variant={a.key === "report-issue" ? "ghost" : a.key === "confirm-delivery" ? "primary" : "secondary"} onClick={() => setAction({ order: o, action: a })}>
+                              <Button key={a.key} size="sm" variant={a.key === "report-issue" ? "ghost" : a.key === "confirm-delivery" ? "primary" : "secondary"} onClick={() => {
+                                if (a.key === "hub-ready" && o.canPrintCard && !o.cardPrinted) {
+                                  setCardFor(o.id);
+                                } else setAction({ order: o, action: a });
+                              }}>
                                 {a.key === "confirm-delivery" ? "Mark delivered" : a.label}
                               </Button>
                             ))}
