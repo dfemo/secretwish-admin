@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowUpRight, Columns3, CreditCard, Handshake, Lock, Package
 import { useState } from "react";
 import { useApi } from "@/shared/lib/api";
 import { useSession } from "@/shared/lib/session";
-import { date, dateTime, moneyIn, timeAgo } from "@/shared/lib/format";
+import { date, dateTime, moneyIn, timeAgo, type TypedAmount } from "@/shared/lib/format";
 import { Badge, Button, ButtonLink, Card, CardHeader, cx, ErrorState, Notice, PageSkeleton, Stat, StatusBadge } from "@/shared/ui/primitives";
 import { Modal } from "@/shared/ui/overlay";
 import { Timeline } from "@/shared/ui/data";
@@ -21,7 +21,7 @@ type Detail = {
   id: string; reference: string; title: string; status: string; createdAt: string; neededBy: string | null; notes: string; category: string;
   currency: string; budgetMin: number; budgetMax: number; budgetMinLocal: number; budgetMaxLocal: number; stage: string; step: number;
   items: { id: string; name: string; category: string; emoji: string; quantity: number; notes: string }[];
-  wish: { title: string; url: string | null; imageUrl: string | null; estimatedPriceUsd: number | null } | null;
+  wish: { title: string; url: string | null; imageUrl: string | null; estimatedPriceUsd: number | null; typed?: TypedAmount } | null;
   sender: { id: string; name: string; email: string; phone: string; city: string; plan: string; memberSince: string; requests: number; ordersSent: number; masked: boolean };
   recipient: {
     name: string; phone: string | null; address: string | null; city: string; deliveryDate: string | null; viaWishlist: boolean;
@@ -69,7 +69,7 @@ function Glance({ icon: Icon, label, value, detail, tone }: { icon: typeof Spark
 export default function RequestDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { data: d, error, loading, reload } = useApi<Detail>(`/admin/requests/${id}`);
-  const { fmt } = useSession();
+  const { fmt, fmtWish } = useSession();
   const [comparing, setComparing] = useState(false);
 
   if (loading) return <PageSkeleton />;
@@ -274,7 +274,7 @@ export default function RequestDetailPage() {
                   <div className="min-w-0">
                     <p className="font-semibold text-plum-900">Wishlist wish: {d.wish.title}</p>
                     {d.wish.url && <a href={d.wish.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-plum-700 underline">See the item</a>}
-                    {d.wish.estimatedPriceUsd != null && <span className="text-ink-500"> · around {fmt(d.wish.estimatedPriceUsd)}</span>}
+                    {d.wish.estimatedPriceUsd != null && <span className="text-ink-500"> · around {fmtWish(d.wish.estimatedPriceUsd, d.wish.typed)}</span>}
                   </div>
                 </div>
               )}

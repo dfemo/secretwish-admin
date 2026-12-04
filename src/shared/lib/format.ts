@@ -21,6 +21,18 @@ export function money(usd: number | null | undefined, currency: Currency = "USD"
   return moneyIn(usd * (currency === "USD" ? 1 : perUsd), currency, opts);
 }
 
+/** A wish's estimate or cash amount exactly as its owner typed it, and the USD amount it stands for. Null on older wishes. */
+export type TypedAmount = { amount: number; currency: Currency; usd: number } | null | undefined;
+
+/** A wish's amount in `currency`: as typed when it was typed in that currency, otherwise converted. Part of it (raised so far, still to
+ * go) is worked out in proportion so the parts add up, unless the exchange rate has moved since. */
+export function wishAmount(usd: number, typed: TypedAmount, currency: Currency, perUsd = 1) {
+  const rate = currency === "USD" ? 1 : perUsd;
+  if (!typed || typed.currency !== currency || !typed.usd) return usd * rate;
+  if (usd === typed.usd) return typed.amount;
+  return Math.abs(typed.amount / rate - typed.usd) <= 0.01 ? (usd / typed.usd) * typed.amount : usd * rate;
+}
+
 /** The symbol for a currency, e.g. "₦" or "GH₵", for labelling amount inputs. */
 export function currencySymbol(currency: Currency) {
   return new Intl.NumberFormat(locales[currency] ?? "en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).formatToParts(0).find((p) => p.type === "currency")?.value ?? currency;

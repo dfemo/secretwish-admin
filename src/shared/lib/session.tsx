@@ -5,7 +5,7 @@ import { ArrowLeft, Cake, Gift, Heart, LogIn, ShieldCheck, Sparkles, Store, User
 import { UserManager, WebStorageStateStore, type User } from "oidc-client-ts";
 import { LegalLink, useLegalDocs } from "../ui/legal";
 import { API_URL, api, setAccessTokenProvider, setDemoUser, useApi } from "./api";
-import { guessCurrency, money, type Currency } from "./format";
+import { guessCurrency, money, moneyIn, wishAmount, type Currency, type TypedAmount } from "./format";
 import { Avatar, Badge, Button, ErrorState, Logo, Spinner } from "../ui/primitives";
 import { VendorVerification } from "../ui/vendor-kyc";
 import { BRAND } from "@/lib/brand";
@@ -60,6 +60,8 @@ type Session = {
   fmt: (usd: number | null | undefined, opts?: { compact?: boolean }) => string;
   /** Formats a USD amount in a given currency (e.g. a wishlist's own currency). */
   fmtIn: (usd: number | null | undefined, currency: Currency, opts?: { compact?: boolean }) => string;
+  /** A wish's amount (or part of it) exactly as its owner typed it when shown in the currency they typed it in; converted otherwise. */
+  fmtWish: (usd: number | null | undefined, typed: TypedAmount, currency?: Currency) => string;
   /** Units of `currency` per US dollar. */
   rate: (currency: Currency) => number;
   /** Loads the signed-in profile again (after saving details such as the date of birth). */
@@ -340,6 +342,7 @@ export function SessionProvider({ app, children, intro }: { app: AppName; childr
             meta,
             fmt: (usd, opts) => money(usd, currency, rateOf(meta, currency), opts),
             fmtIn: (usd, code, opts) => money(usd, code, rateOf(meta, code), opts),
+            fmtWish: (usd, typed, code = currency) => moneyIn(usd == null ? usd : wishAmount(usd, typed, code, rateOf(meta, code)), code),
             rate: (code) => rateOf(meta, code),
             reloadProfile: loadProfile,
           }

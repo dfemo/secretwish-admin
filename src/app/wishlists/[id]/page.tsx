@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ArrowLeft, Ban, CheckCircle2, Heart, Lock, LockOpen, PieChart, ShieldCheck, Undo2, Users } from "lucide-react";
 import { api, useApi, useMutation } from "@/shared/lib/api";
 import { useSession } from "@/shared/lib/session";
-import { date, dateTime } from "@/shared/lib/format";
+import { date, dateTime, type TypedAmount } from "@/shared/lib/format";
 import { Badge, Button, Card, CardHeader, cx, ErrorState, KpiCard, Notice, PageSkeleton, Stat, StatusBadge } from "@/shared/ui/primitives";
 import { DataTable, type Column } from "@/shared/ui/data";
 import { ConfirmDialog, useToast } from "@/shared/ui/overlay";
@@ -19,7 +19,7 @@ type Claim = {
 };
 /** Cash wishes: what was asked for, what's been paid so far and the difference still to come. */
 type CashProgress = { requestedUsd: number | null; raisedUsd: number; remainingUsd: number | null; partial: boolean; partiallyFulfilledAt: string | null; partiallyFulfilledBy: string | null };
-type Item = { id: string; kind: string; name: string; quantity: number; fulfilled: boolean; notes: string; priceUsd: number | null; giftCount: number; label: string | null; claim: Claim; cash: CashProgress | null };
+type Item = { id: string; kind: string; name: string; quantity: number; fulfilled: boolean; notes: string; priceUsd: number | null; typed?: TypedAmount; giftCount: number; label: string | null; claim: Claim; cash: CashProgress | null };
 type Gift = { id: string; kind: "Order" | "Cash"; reference: string; amountUsd: number; at: string; status: string; sender: string; item: string | null };
 type Gifter = { sender: string; gifts: number; amountUsd: number; last: string };
 type Request = { id: string; reference: string; title: string; status: string; createdAt: string; budgetMin: number; budgetMax: number; quotes: number; accepted: boolean; sender: string };
@@ -62,7 +62,7 @@ const closureLabel: Record<Closed["kind"], string> = { Thanks: "Thank-you", NoLo
 export default function WishlistDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { data: d, error, loading, reload } = useApi<Detail>(`/admin/wishlists/${id}`);
-  const { fmt } = useSession();
+  const { fmt, fmtWish } = useSession();
   const toast = useToast();
   const [acting, setActing] = useState<{ key: Action; item?: Item } | null>(null);
   const act = useMutation((key: Action, reason: string, itemId?: string) =>
@@ -90,11 +90,11 @@ export default function WishlistDetailPage() {
         i.cash ? (
           // Cash wishes: asked for, paid so far, and the difference.
           <div className="space-y-0.5 @3xl:text-right">
-            <p className="font-semibold">{i.cash.requestedUsd != null ? fmt(i.cash.requestedUsd) : "Any amount"}</p>
-            <p className="text-xs text-success-700">{fmt(i.cash.raisedUsd)} paid</p>
-            {i.cash.remainingUsd != null && i.cash.remainingUsd > 0 && <p className="text-xs font-semibold text-warning-700">{fmt(i.cash.remainingUsd)} to go</p>}
+            <p className="font-semibold">{i.cash.requestedUsd != null ? fmtWish(i.cash.requestedUsd, i.typed) : "Any amount"}</p>
+            <p className="text-xs text-success-700">{fmtWish(i.cash.raisedUsd, i.typed)} paid</p>
+            {i.cash.remainingUsd != null && i.cash.remainingUsd > 0 && <p className="text-xs font-semibold text-warning-700">{fmtWish(i.cash.remainingUsd, i.typed)} to go</p>}
           </div>
-        ) : i.priceUsd != null ? fmt(i.priceUsd) : "—",
+        ) : i.priceUsd != null ? fmtWish(i.priceUsd, i.typed) : "—",
     },
     { key: "g", header: "Gifted", render: (i) => (i.label ? <Badge tone={i.giftCount > 1 ? "plum" : "success"}>{i.label}</Badge> : i.fulfilled ? <Badge tone="success">Gifted</Badge> : <span className="text-xs text-ink-400">Not yet</span>) },
     {
@@ -108,7 +108,7 @@ export default function WishlistDetailPage() {
           {i.claim.sender && <p className="text-xs text-ink-500">by {i.claim.sender}</p>}
           {i.cash?.partial && (
             <p className="text-xs text-ink-500">
-              Partly fulfilled: {fmt(i.cash.raisedUsd)} of {fmt(i.cash.requestedUsd ?? 0)}, difference {fmt(i.cash.remainingUsd ?? 0)}
+              Partly fulfilled: {fmtWish(i.cash.raisedUsd, i.typed)} of {fmtWish(i.cash.requestedUsd ?? 0, i.typed)}, difference {fmtWish(i.cash.remainingUsd ?? 0, i.typed)}
               {i.cash.partiallyFulfilledBy && <> · marked by {i.cash.partiallyFulfilledBy}{i.cash.partiallyFulfilledAt && ` ${date(i.cash.partiallyFulfilledAt)}`}</>}
             </p>
           )}
