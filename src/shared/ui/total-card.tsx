@@ -90,7 +90,7 @@ export function TotalCard({ label, total, countLabel, name, note, className }: {
             <path d="M58 135q7 10 0 20" />
             <path d="M64 131q10 14 0 28" />
           </g>
-          <text x="248" y={145 + size * 0.35} textAnchor="middle" fill="#fff" fontSize={size} fontWeight="600" letterSpacing="1" style={{ fontVariantNumeric: "tabular-nums" }}>{amount}</text>
+          <text x="248" y={145 + size * 0.35} textAnchor="middle" fill="#fff" fontSize={size} fontWeight="600" letterSpacing="1">{amount}</text>
           <text x="412" y="193" textAnchor="end" fill="#c7dbff" fontSize="14">{countLabel} <tspan fill="#fff" fontSize="17" fontWeight="600">{total.gifts.toLocaleString()}</tspan></text>
 
           <text x="50" y="229" fill="#fff" fontSize="17" fontWeight="500">{short(name, 18)}</text>

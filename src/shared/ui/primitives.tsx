@@ -168,15 +168,16 @@ export function KpiCard({
         href && "hover:-translate-y-0.5 hover:shadow-[0_2px_4px_rgb(43_23_54/0.05),0_16px_36px_rgb(43_23_54/0.08)]",
       )}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          {Icon && (
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-plum-700 shadow-sm">
-              <Icon className="size-4" aria-hidden />
-            </span>
-          )}
-          <span className="truncate text-xs font-medium text-ink-500">{label}</span>
-        </div>
+      <div className="flex min-h-8 items-center gap-2">
+        {Icon && (
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-plum-700 shadow-sm">
+            <Icon className="size-4" aria-hidden />
+          </span>
+        )}
+        <span className="min-w-0 text-xs leading-tight font-medium text-ink-500">{label}</span>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        <div className="text-[26px] leading-none font-semibold tracking-tight text-ink-900 tabular">{value}</div>
         {delta !== undefined && delta !== null && (
           <span className={cx("inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold", delta >= 0 ? "bg-success-50 text-success-700" : "bg-danger-50 text-danger-700")}>
             {delta >= 0 ? <ArrowUpRight className="size-3" aria-hidden /> : <ArrowDownRight className="size-3" aria-hidden />}
@@ -184,7 +185,6 @@ export function KpiCard({
           </span>
         )}
       </div>
-      <div className="mt-4 text-[26px] leading-none font-semibold tracking-tight text-ink-900 tabular">{value}</div>
       {hint && <div className="mt-2 text-[11px] text-ink-400">{hint}</div>}
     </div>
   );

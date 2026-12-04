@@ -7,7 +7,7 @@ import { Button, Field, Input, Notice, Select } from "./primitives";
 import { useToast } from "./overlay";
 
 type Bank = { code: string; name: string };
-type BankOptions = { engine: string | null; banks: Bank[]; stripeConnect: boolean; error?: string; /** The engine is on test keys. */ testMode?: boolean };
+type BankOptions = { engine: string | null; banks: Bank[]; stripeConnect: boolean; error?: string; /** The dev site: accounts are saved as typed, without asking the bank. */ skipCheck?: boolean };
 
 const stripeCountries: [string, string][] = [
   ["GB", "United Kingdom"], ["US", "United States"], ["CA", "Canada"], ["IE", "Ireland"], ["DE", "Germany"], ["FR", "France"], ["NL", "Netherlands"],
@@ -17,7 +17,7 @@ const stripeCountries: [string, string][] = [
 /**
  * Bank details for receiving money (a recipient's cash gifts or a store's payouts). When VeilWish has a payout engine for Nigerian
  * banks, the bank is chosen from its list and the account name comes from the bank itself, so money can't go to a mistyped account;
- * otherwise the details are typed in. People outside Nigeria can set up payouts with Stripe instead (connectFor).
+ * otherwise the details are typed in. The dev site doesn't check accounts, so the name is typed there too. People outside Nigeria can set up payouts with Stripe instead (connectFor).
  */
 export function BankAccountForm({ endpoint, connectFor, onSaved, onCancel, submitLabel = "Save bank details", cancelLabel = "Cancel" }: {
   /** e.g. "/recipient/payout-account" or "/vendor/payout-account" (PUT). */
@@ -31,6 +31,7 @@ export function BankAccountForm({ endpoint, connectFor, onSaved, onCancel, submi
   const toast = useToast();
   const { data: options } = useApi<BankOptions>("/payments/banks?country=NG");
   const checked = !!options?.engine && options.banks.length > 0;
+  const skipCheck = !!options?.skipCheck;
   const [form, setForm] = useState({ bankCode: "", bankName: "", accountName: "", accountNumber: "" });
   const [resolved, setResolved] = useState<string | null>(null);
   const [abroad, setAbroad] = useState(false);
@@ -46,14 +47,14 @@ export function BankAccountForm({ endpoint, connectFor, onSaved, onCancel, submi
   useEffect(() => {
     setResolved(null);
     resolve.setError(null);
-    if (!checked || !form.bankCode || digits.length !== 10) return;
+    if (!checked || skipCheck || !form.bankCode || digits.length !== 10) return;
     const t = setTimeout(async () => {
       const r = await resolve.run(form.bankCode, digits);
       if (r) setResolved(r.accountName);
     }, 400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [checked, form.bankCode, digits]);
+  }, [checked, skipCheck, form.bankCode, digits]);
 
   if (abroad && connectFor)
     return (
@@ -97,9 +98,8 @@ export function BankAccountForm({ endpoint, connectFor, onSaved, onCancel, submi
             {(id, d) => <Input id={id} aria-describedby={d} required inputMode="numeric" autoComplete="off" maxLength={10} value={form.accountNumber} onChange={(e) => setForm({ ...form, accountNumber: e.target.value.replace(/\D/g, "") })} />}
           </Field>
           {resolve.pending && <p className="text-xs text-ink-500">Checking the account with your bank…</p>}
-          {/* Test keys can't look up real accounts: let them type the name instead. */}
-          {options?.testMode && resolve.error && !resolved && (
-            <Field label="Name on the account" error={err("accountName")} hint="Test mode only: the name isn't checked with the bank.">
+          {skipCheck && (
+            <Field label="Name on the account" error={err("accountName")} hint="Test site only: the account isn't checked with the bank.">
               {(id, d) => <Input id={id} aria-describedby={d} required maxLength={120} autoComplete="name" value={form.accountName} onChange={(e) => setForm({ ...form, accountName: e.target.value })} />}
             </Field>
           )}
@@ -121,7 +121,7 @@ export function BankAccountForm({ endpoint, connectFor, onSaved, onCancel, submi
       )}
       {save.error && !save.error.errors && <Notice tone="danger">{save.error.message}</Notice>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" loading={save.pending} disabled={checked && !resolved && !(options?.testMode && resolve.error && form.accountName.trim())}>{submitLabel}</Button>
+        <Button type="submit" loading={save.pending} disabled={checked && !resolved && !skipCheck}>{submitLabel}</Button>
         {onCancel && <Button variant="ghost" onClick={onCancel}>{cancelLabel}</Button>}
         {connectFor && options?.stripeConnect && (
           <button type="button" className="ml-auto text-xs font-semibold text-plum-700 hover:underline" onClick={() => setAbroad(true)}>Bank outside Nigeria?</button>

@@ -187,7 +187,7 @@ export function Drawer({ open, onClose, children, side = "left", label }: { open
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={label}>
       <div className="absolute inset-0 bg-plum-950/40" onClick={onClose} aria-hidden />
-      <div className={cx("absolute top-0 bottom-0 w-[86%] max-w-sm overflow-y-auto bg-white shadow-[var(--shadow-pop)]", side === "left" ? "left-0" : "right-0")}>{children}</div>
+      <div className={cx("absolute top-0 bottom-0 w-[86%] max-w-sm overflow-y-auto bg-white shadow-[var(--shadow-pop)] transition-transform duration-200 ease-out", side === "left" ? "left-0 starting:-translate-x-full" : "right-0 starting:translate-x-full")}>{children}</div>
     </div>
   );
 }

@@ -2,8 +2,9 @@
 
 /* VeilWish design tokens — shared across Admin, Sender, Recipient and Vendor (src/shared is synced). */
 @theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  /* Mona Sans throughout, on the website and in every app. */
+  --font-sans: "Mona Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Mona Sans", ui-sans-serif, system-ui, sans-serif;
 
   --color-plum-50: #f6f1f9;
   --color-plum-100: #ece4f2;
@@ -88,8 +89,9 @@ body {
   letter-spacing: -0.01em;
 }
 
+/* Mona Sans's fixed-width figures have slashed zeros, which look like a strike-through in prices. */
 .tabular {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: normal;
 }
 
 .scrollbar-thin {
