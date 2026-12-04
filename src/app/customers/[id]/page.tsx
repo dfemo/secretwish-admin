@@ -30,6 +30,8 @@ type Detail = {
   store: { id: string; name: string; status: string; rating: number; onTimeRate: number; orders: number; salesUsd: number; delivered: number; listings: number } | null;
   wishlists: { id: string; title: string; occasion: string | null; visibility: string; createdAt: string; isBirthday: boolean; items: number; fulfilled: number; state: string }[];
   activity: Activity[];
+  /** Open pairs where their bank details match someone else's. */
+  bankFlags: number;
   canManage: boolean;
 };
 
@@ -92,7 +94,13 @@ export default function CustomerDetailPage() {
       {d.masked && <Notice className="mb-4" title="Masked for your role">Contact details and other people&apos;s names are partly hidden.</Notice>}
       {d.blacklist && (
         <Notice className="mb-4" tone="danger" icon={Ban} title={`Blacklisted ${dateTime(d.blacklist.at)}${d.blacklist.by ? ` by ${d.blacklist.by}` : ""}`}>
-          {d.blacklist.reason} Nobody can gift to them and they can&apos;t create wishlists.
+          {d.blacklist.reason} They can&apos;t send or receive gifts or create wishlists, and cash waiting for them isn&apos;t sent.
+        </Notice>
+      )}
+      {d.bankFlags > 0 && (
+        <Notice className="mb-4" tone="warning" title="Their bank details match someone else's">
+          {d.bankFlags === 1 ? "One other recipient has" : `${d.bankFlags} matches have`} the same account number, or the same name with a different number.{" "}
+          <Link href={`/flagged-accounts?customer=${d.id}`} className="font-semibold underline">Check {d.bankFlags === 1 ? "it" : "them"}</Link>
         </Notice>
       )}
       {!d.hasDateOfBirth && <Notice className="mb-4" tone="warning">No date of birth yet, so they can&apos;t create wishlists or send gifts.</Notice>}
@@ -194,7 +202,7 @@ export default function CustomerDetailPage() {
         open={acting}
         onClose={() => { setActing(false); act.setError(null); }}
         title={d.blacklist ? `Lift the blacklist on ${d.name}?` : `Blacklist ${d.name}?`}
-        description={d.blacklist ? "People will be able to gift to them again." : "Nobody will be able to gift to them from any wishlist (including payments already started), their lists drop out of discovery, and they can't create new ones. They're notified."}
+        description={d.blacklist ? "They'll be able to send and receive gifts again." : "Nobody will be able to gift to them from any wishlist (including payments already started), cash waiting for them isn't sent, their lists drop out of discovery, and they can't send gifts or create new lists. They're notified."}
         confirmLabel={d.blacklist ? "Lift blacklist" : "Blacklist customer"}
         tone={d.blacklist ? "primary" : "danger"}
         reasonLabel={d.blacklist ? undefined : "Why are you blacklisting them?"}

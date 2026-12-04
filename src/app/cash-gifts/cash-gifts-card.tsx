@@ -1,20 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { BadgeCheck, BellRing, Banknote, ListTree, RefreshCw, RotateCcw, Send } from "lucide-react";
 import { api, useApi, useMutation, usePagedApi } from "@/shared/lib/api";
 import { useSession } from "@/shared/lib/session";
-import { dateTime, timeAgo } from "@/shared/lib/format";
+import { dateTime, moneyIn, timeAgo } from "@/shared/lib/format";
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, SearchInput, Select, Spinner } from "@/shared/ui/primitives";
 import { ConfirmDialog, Modal, useToast } from "@/shared/ui/overlay";
 import { DataTable, PagedFooter, type Column } from "@/shared/ui/data";
 import { TransferDetails } from "./transfer-details";
+import { TransferPanel } from "./transfer-panel";
 import { newRefundHow, RefundSteps } from "../payments/refund-steps";
 
 type CashGift = {
   id: string; reference: string; amountUsd: number; feeUsd: number; totalUsd: number; status: string; createdAt: string; paidOutAt: string | null;
   paymentReference: string | null; payoutReference: string | null; sender: string; recipient: string;
-  recipientPhone: string | null; recipientCity: string; hasBankDetails: boolean; processedBy: string | null;
+  recipientPhone: string | null; recipientCity: string; hasBankDetails: boolean; recipientFlagged: boolean; recipientBlacklisted: boolean; processedBy: string | null;
   receivedAt: string | null; thankYouNote: string | null;
   /** Why staff can't transfer it yet; null when the viewer can. */
   transferBlocked: string | null;
@@ -24,6 +25,11 @@ type CashGift = {
   /** The engine that sent it, and whether it's waiting for the engine to confirm the bank has it. */
   transferGateway: string | null;
   transferPending: boolean;
+  /** The engine never answered, so it may or may not have gone. */
+  transferUnconfirmed?: boolean;
+  /** What was sent to their bank, in its own currency. */
+  sentCurrency?: string | null;
+  sentAmount?: number | null;
   /** Whether the viewer can mark a sending transfer as received by the recipient. */
   canMark: boolean;
   transferSubmittedAt: string | null;
@@ -54,9 +60,9 @@ export function CashGiftsCard() {
   const { data, items, error, loading, reload, setPage, search, setSearch } = usePagedApi<CashGift>("/admin/cash-gifts", { status }, 15);
   const { fmt } = useSession();
   const toast = useToast();
-  const [transferring, setTransferring] = useState<CashGift | null>(null);
+  const [transferring, setTransferring] = useState<string | null>(null);
+  const closeTransfer = useCallback(() => setTransferring(null), []);
   const engines = useApi<PayoutEngines>("/admin/payout-engines");
-  const transfer = useMutation((id: string) => api<{ via: string; pending: boolean; amount: string }>(`/admin/cash-gifts/${id}/process`, { method: "POST" }));
   // Errors come back as the result so the toast can show them straight away.
   const remind = useMutation((id: string) =>
     api<{ emailed: boolean }>(`/admin/cash-gifts/${id}/remind`, { method: "POST" }).catch((e: Error) => ({ emailed: false, error: e.message })),
@@ -95,7 +101,12 @@ export function CashGiftsCard() {
           {g.status === "PayoutPending" && !g.hasBankDetails && (
             <p className="text-[11px] text-warning-700">Waiting for bank details{g.remindedAt && ` · reminded ${timeAgo(g.remindedAt)}`}</p>
           )}
-          {g.transferPending && <p className="text-[11px] text-plum-700">Sent with {g.transferGateway} · waiting for the bank{g.transferSubmittedAt && ` · ${timeAgo(g.transferSubmittedAt)}`}</p>}
+          {g.status === "PayoutPending" && (g.recipientBlacklisted
+            ? <p className="text-[11px] font-semibold text-danger-700">Recipient is blacklisted</p>
+            : g.recipientFlagged && <p className="text-[11px] font-semibold text-warning-700">Bank details match someone else&apos;s</p>)}
+          {g.sentCurrency && g.sentCurrency !== "USD" && g.status !== "PayoutPending" && <p className="text-[11px] text-ink-700">{moneyIn(g.sentAmount, g.sentCurrency)} sent</p>}
+          {g.transferUnconfirmed ? <p className="max-w-[240px] text-[11px] font-semibold text-warning-700">{g.transferGateway} hasn&apos;t confirmed it. It may have gone, so VeilWish is checking.</p>
+            : g.transferPending && <p className="text-[11px] text-plum-700">{g.sentCurrency ? `${moneyIn(g.sentAmount, g.sentCurrency)} sent` : "Sent"} with {g.transferGateway} · waiting for the bank{g.transferSubmittedAt && ` · ${timeAgo(g.transferSubmittedAt)}`}</p>}
           {g.status === "PayoutPending" && !g.transferPending && g.failureReason && <p className="max-w-[240px] text-[11px] text-danger-700">{g.failureReason}. You can try again.</p>}
           {g.processedBy && <p className="text-[11px] text-ink-500">Sent by {g.processedBy}{g.transferGateway && ` with ${g.transferGateway}`}{g.paidOutAt && ` · ${dateTime(g.paidOutAt)}`}</p>}
           {g.receivedAt && <p className="text-[11px] text-success-700">Confirmed {dateTime(g.receivedAt)}</p>}
@@ -120,7 +131,7 @@ export function CashGiftsCard() {
         ) : g.status !== "PayoutPending" ? (
           g.transferGateway || g.status !== "PaymentPending" ? <Button size="sm" variant="ghost" icon={ListTree} onClick={() => open(g.id)}>Details</Button> : null
         ) : g.hasBankDetails ? (
-          <Button size="sm" icon={Send} disabled={!!g.transferBlocked} title={g.transferBlocked ?? undefined} onClick={() => setTransferring(g)}>
+          <Button size="sm" icon={Send} disabled={!!g.transferBlocked} title={g.transferBlocked ?? undefined} onClick={() => setTransferring(g.id)}>
             {g.failureReason ? "Try again" : "Transfer"}
           </Button>
         ) : (
@@ -148,6 +159,7 @@ export function CashGiftsCard() {
     },
   ];
   return (
+    <>
     <Card>
       <CardHeader
         title="Cash gifts"
@@ -211,25 +223,9 @@ export function CashGiftsCard() {
       >
         {refunding && <RefundSteps key={refunding.id} target={{ cashGiftId: refunding.id }} value={how} onChange={setHow} />}
       </ConfirmDialog>
-      <ConfirmDialog
-        open={!!transferring}
-        onClose={() => { setTransferring(null); transfer.setError(null); }}
-        title={`Transfer ${transferring ? fmt(transferring.amountUsd) : ""} to ${transferring?.recipient}`}
-        description={`Sends the money to the recipient's saved bank account and asks them to confirm it arrived. ${engineText(engines.data) ?? ""} This is recorded in the audit log.`}
-        confirmLabel="Transfer now"
-        pending={transfer.pending}
-        error={transfer.error?.message}
-        onConfirm={async () => {
-          const r = transferring ? await transfer.run(transferring.id) : undefined;
-          if (transferring && r !== undefined) {
-            toast(r.pending
-              ? { tone: "success", title: `${transferring.reference} sent with ${r.via}`, body: `${r.amount} is on its way. It's marked transferred when ${r.via} confirms the bank has it.` }
-              : { tone: "success", title: `${transferring.reference} transferred with ${r.via}`, body: `${r.amount}. The recipient has been asked to confirm it arrived.` });
-            setTransferring(null);
-            reload();
-          }
-        }}
-      />
     </Card>
+    {/* Outside the card: its blurred background would keep the panel inside it. */}
+    <TransferPanel id={transferring} onClose={closeTransfer} onDone={() => { closeTransfer(); reload(); }} />
+    </>
   );
 }

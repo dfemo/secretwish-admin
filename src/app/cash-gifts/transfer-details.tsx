@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowRightLeft, BadgeCheck, CheckCircle2, CircleDollarSi
 import { useState } from "react";
 import { api, useApi, useMutation } from "@/shared/lib/api";
 import { useSession } from "@/shared/lib/session";
-import { dateTime, timeAgo } from "@/shared/lib/format";
+import { dateTime, moneyIn, timeAgo } from "@/shared/lib/format";
 import { Badge, Button, cx, ErrorState, Field, Notice, Spinner, Textarea } from "@/shared/ui/primitives";
 import { Modal, useToast } from "@/shared/ui/overlay";
 
@@ -14,6 +14,9 @@ type Transfer = {
   gateway: string | null; transferId: string | null; ourReference: string | null; pending: boolean; transferSubmittedAt: string | null;
   paidOutAt: string | null; receivedAt: string | null; failureReason: string | null; processedBy: string | null; sender: string; recipient: string;
   bank: { bankName: string; accountNumberLast4: string; accountName: string; verified: boolean } | null;
+  sentCurrency?: string | null; sentAmount?: number | null;
+  /** The engine never answered about it, and why staff can't yet say it wasn't sent (null when they can). */
+  unconfirmed?: boolean; notSentBlocked?: string | null;
   canCheck: boolean; canMark: boolean; steps: Step[];
 };
 
@@ -22,6 +25,9 @@ const look: Record<string, { label: string; icon: LucideIcon; tone: string }> = 
   Created: { label: "Cash gift created", icon: Gift, tone: "bg-ink-100 text-ink-700" },
   SenderPaid: { label: "Sender paid", icon: CircleDollarSign, tone: "bg-plum-100 text-plum-800" },
   Sent: { label: "Transfer sent to the engine", icon: Send, tone: "bg-plum-100 text-plum-800" },
+  Unconfirmed: { label: "Engine didn't answer: it may have gone", icon: AlertTriangle, tone: "bg-warning-50 text-warning-700" },
+  NotSent: { label: "Staff confirmed it wasn't sent", icon: XCircle, tone: "bg-ink-100 text-ink-700" },
+  PaidTwice: { label: "Paid out twice", icon: AlertTriangle, tone: "bg-danger-50 text-danger-700" },
   Refused: { label: "Engine refused the transfer", icon: XCircle, tone: "bg-danger-50 text-danger-700" },
   Webhook: { label: "Engine webhook received", icon: Radio, tone: "bg-sky-100 text-sky-800" },
   StatusCheck: { label: "Status checked with the engine", icon: Search, tone: "bg-sky-100 text-sky-800" },
@@ -104,7 +110,7 @@ export function TransferDetails({ id, onClose, onChanged, startMarking = false }
       {t && (
         <div className="space-y-5">
           <dl className="grid gap-3 rounded-2xl bg-ink-50 p-4 text-sm sm:grid-cols-2">
-            <Row label="To recipient" value={fmt(t.amountUsd)} />
+            <Row label="To recipient" value={t.sentCurrency && t.sentCurrency !== "USD" ? <>{moneyIn(t.sentAmount, t.sentCurrency)} <span className="font-normal text-ink-500">({moneyIn(t.amountUsd, "USD")})</span></> : fmt(t.amountUsd)} />
             <Row label="Fee · total paid" value={`${fmt(t.feeUsd)} · ${fmt(t.totalUsd)}`} />
             <Row label="Bank" value={t.bank ? `${t.bank.bankName} ••••${t.bank.accountNumberLast4}` : "No bank details"} />
             <Row label="Account name" value={t.bank ? <>{t.bank.accountName} {t.bank.verified ? <Badge tone="success">Checked with bank</Badge> : <Badge tone="warning">Not checked</Badge>}</> : "—"} />
@@ -114,7 +120,14 @@ export function TransferDetails({ id, onClose, onChanged, startMarking = false }
             <Row label="Sender's payment" value={<code className="break-all">{t.paymentReference ?? "—"}</code>} />
           </dl>
 
-          {t.pending && (
+          {t.unconfirmed ? (
+            <Notice tone="warning" title={`${t.gateway} hasn't confirmed this transfer`}>
+              It didn&apos;t answer in time, so the money may or may not have gone. VeilWish keeps asking {t.gateway} and updates this by itself. It can&apos;t be sent again until that&apos;s known.
+              {!t.notSentBlocked ? (
+                <div className="mt-3"><NotSent t={t} onDone={() => { reload(); onChanged(); }} /></div>
+              ) : t.notSentBlocked.startsWith("Give") && <p className="mt-2">{t.notSentBlocked}</p>}
+            </Notice>
+          ) : t.pending && (
             <Notice tone="info" icon={ArrowRightLeft} title="Waiting for the bank">
               Sent {t.transferSubmittedAt ? timeAgo(t.transferSubmittedAt) : ""} with {t.gateway}. It&apos;s marked received when {t.gateway}&apos;s webhook arrives, when
               VeilWish checks with {t.gateway} (every few minutes, or now with the button below), when the recipient confirms it arrived, or when you mark it received above.
@@ -141,6 +154,33 @@ export function TransferDetails({ id, onClose, onChanged, startMarking = false }
         </div>
       )}
     </Modal>
+  );
+}
+
+/** For a transfer the engine never answered about, once staff have looked in its dashboard: frees it to be sent again. */
+function NotSent({ t, onDone }: { t: Transfer; onDone: () => void }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const save = useMutation(() => api<{ found: string | null }>(`/admin/cash-gifts/${t.id}/mark-not-sent`, { method: "POST", body: { note } }));
+  if (!open) return <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>It isn&apos;t in {t.gateway}&apos;s dashboard</Button>;
+  return (
+    <form className="grid gap-3" onSubmit={async (e) => {
+      e.preventDefault();
+      const r = await save.run();
+      if (!r) return;
+      toast(r.found ? { tone: "info", title: `${t.gateway} does have it (${r.found})`, body: "It's been updated here, so don't send it again." } : { tone: "success", title: `${t.reference} can be sent again` });
+      onDone();
+    }}>
+      <Field label="How do you know it wasn't sent?" hint={`Search ${t.gateway}'s dashboard for ${t.ourReference ?? "the VeilWish reference"} first. If it did go, sending again pays them twice.`} error={save.error?.errors?.note?.[0]}>
+        {(id, d) => <Textarea id={id} aria-describedby={d} required minLength={5} maxLength={300} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}
+      </Field>
+      {save.error && !save.error.errors && <Notice tone="danger">{save.error.message}</Notice>}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" loading={save.pending}>It wasn&apos;t sent</Button>
+        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+      </div>
+    </form>
   );
 }
 

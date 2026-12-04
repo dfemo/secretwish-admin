@@ -22,7 +22,7 @@ type Pipeline = {
   blocked: { reason: string; count: number; amount: number }[];
   orders: { id: string; reference: string; status: string; deliveredAt?: string; deliveryEvidence?: string; senderApprovedAt?: string | null; net: number; eligible: boolean; reason: string }[];
 };
-type Payout = { id: string; reference: string; vendor: string; vendorId: string; orderReferences: string[]; gross: number; fees: number; adjustments: number; deductions: number; net: number; status: string; providerStatus: string; providerReference?: string; reconciliation: string; createdAt: string; paidAt?: string; /** A pretend transfer, confirmed by hand. */ simulated: boolean };
+type Payout = { id: string; reference: string; vendor: string; vendorId: string; orderReferences: string[]; gross: number; fees: number; adjustments: number; deductions: number; net: number; status: string; providerStatus: string; providerReference?: string; reconciliation: string; createdAt: string; paidAt?: string; /** A pretend transfer, confirmed by hand. */ simulated: boolean; /** The engine never answered, so it may not have gone. */ unconfirmed?: boolean };
 type Data = { rules: { payoutHoldDays: number; requireDeliveryEvidenceForPayout: boolean; commissionRate: number }; pipeline: Pipeline[]; payouts: Payout[] };
 
 export default function PayoutsPage() {
@@ -35,6 +35,7 @@ export default function PayoutsPage() {
   const [runFor, setRunFor] = useState<Pipeline | null>(null);
   const [checking, setChecking] = useState<Pipeline | null>(null);
   const [resolve, setResolve] = useState<Payout | null>(null);
+  const [notSent, setNotSent] = useState<Payout | null>(null);
   const run = useMutation((vendorId: string) => api<{ reference: string; net: number; orders: number }>("/admin/payouts/run", { method: "POST", body: { vendorId } }));
   const callback = useMutation((id: string, status: string) => api(`/admin/payouts/${id}/provider-callback`, { method: "POST", body: { status } }));
   const reconcile = useMutation((id: string, body: string) => api(`/admin/payouts/${id}/reconcile`, { method: "POST", body: { body } }));
@@ -68,6 +69,8 @@ export default function PayoutsPage() {
             <Button size="sm" variant="subtle" onClick={async () => { if ((await callback.run(p.id, "success")) !== undefined) toast({ tone: "success", title: `${p.reference} confirmed by provider (simulated)` }); }}>Simulate success</Button>
             <Button size="sm" variant="ghost" onClick={async () => { if ((await callback.run(p.id, "failure")) !== undefined) toast({ tone: "error", title: `${p.reference} failed (simulated)`, body: "Orders returned to the pipeline." }); }}>Fail</Button>
           </div>
+        ) : canAct && p.unconfirmed ? (
+          <Button size="sm" variant="secondary" onClick={() => setNotSent(p)}>It wasn&apos;t sent</Button>
         ) : canAct && p.reconciliation === "Exception" ? (
           <Button size="sm" variant="secondary" onClick={() => setResolve(p)}>Resolve</Button>
         ) : null,
@@ -184,6 +187,22 @@ export default function PayoutsPage() {
         }}
       />
       <AccountReviewDialog vendor={checking?.vendor ?? null} account={checking?.account ?? null} onClose={() => setChecking(null)} onDone={() => { setChecking(null); reload(); }} />
+      <ConfirmDialog
+        open={!!notSent}
+        onClose={() => { setNotSent(null); callback.setError(null); }}
+        title={`${notSent?.reference} wasn't sent?`}
+        description="The payment engine never answered about this payout. Only confirm if you've looked in its dashboard and it isn't there. Its orders can then be paid out again."
+        confirmLabel="It wasn't sent"
+        tone="danger"
+        pending={callback.pending}
+        error={callback.error?.message}
+        onConfirm={async () => {
+          if (notSent && (await callback.run(notSent.id, "failure")) !== undefined) {
+            toast({ tone: "success", title: `${notSent.reference} can be paid out again` });
+            setNotSent(null);
+          }
+        }}
+      />
       <ConfirmDialog
         open={!!resolve}
         onClose={() => setResolve(null)}

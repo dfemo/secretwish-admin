@@ -26,6 +26,7 @@ export const areaPermission: Record<string, Permission> = {
   "/requests": "orders.view",
   "/customers": "customers.view",
   "/birthdays": "customers.view",
+  "/flagged-accounts": "customers.view",
   "/vendors": "vendors.view",
   "/products": "products.view",
   "/wishlists": "wishlists.view",
