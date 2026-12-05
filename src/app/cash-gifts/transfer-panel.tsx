@@ -6,6 +6,7 @@ import { api, useApi, useMutation } from "@/shared/lib/api";
 import { moneyIn } from "@/shared/lib/format";
 import { Badge, Button, cx, ErrorState, Notice, Spinner } from "@/shared/ui/primitives";
 import { Drawer, useToast } from "@/shared/ui/overlay";
+import { PaidFrom, type EngineBalance } from "../payouts/payout-panel";
 
 type Preview = {
   id: string; reference: string; amountUsd: number; feeUsd: number; totalUsd: number; sender: string; recipient: string;
@@ -17,6 +18,7 @@ type Preview = {
   /** What the recipient gets, in their account's own currency, and the rate from dollars (null when it's dollars). */
   currency: string | null; amountMinor: number | null; amount: number | null; rate: number | null;
   flagged: boolean;
+  balance: EngineBalance | null;
 };
 
 const usd = (n: number) => moneyIn(n, "USD");
@@ -72,6 +74,8 @@ function Panel({ id, onClose, onDone }: { id: string; onClose: () => void; onDon
                 {receives && <Line label="Recipient receives" value={receives} strong />}
               </dl>
             </section>
+
+            {p.balance && <PaidFrom balance={p.balance} amount={p.amount} />}
 
             <section>
               <h3 className="mb-2 text-sm font-semibold text-ink-900">Goes to</h3>

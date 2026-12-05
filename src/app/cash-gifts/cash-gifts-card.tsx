@@ -181,7 +181,7 @@ export function CashGiftsCard() {
       {items && <DataTable caption="Cash gifts" columns={cols} rows={items} rowKey={(g) => g.id} empty={<EmptyState icon={Banknote} title="No cash gifts match" />} />}
       <PagedFooter data={data} onPage={setPage} />
       {checkAll.error && <p className="px-5 pb-3 text-sm text-danger-700">{checkAll.error.message}</p>}
-      <Modal open={!!checked} onClose={() => setChecked(null)} size="xl" title="Transfers checked with the engine"
+      <Modal panel open={!!checked} onClose={() => setChecked(null)} size="xl" title="Transfers checked with the engine"
         description={checked ? `${checked.checkedCount} checked · ${checked.paid} now received by recipient · ${checked.failed} failed · ${checked.checkedCount - checked.paid - checked.failed} still sending or couldn't be checked` : undefined}>
         {checked && (
           <ul className="divide-y divide-ink-100 text-sm">
@@ -203,7 +203,7 @@ export function CashGiftsCard() {
         )}
       </Modal>
       <TransferDetails id={details} startMarking={markFirst} onClose={() => setDetails(null)} onChanged={reload} />
-      <ConfirmDialog
+      <ConfirmDialog panel
         open={!!refunding}
         onClose={() => setRefunding(null)}
         title={`Refund ${refunding ? fmt(refunding.totalUsd) : ""} to ${refunding?.sender}`}

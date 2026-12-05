@@ -113,7 +113,7 @@ function PaymentsInner() {
           </>
         )}
       </Card>
-      <ConfirmDialog
+      <ConfirmDialog panel
         open={!!refunding}
         onClose={() => setRefunding(null)}
         title={refunding ? `Refund ${fmt(refunding.amount)}` : ""}

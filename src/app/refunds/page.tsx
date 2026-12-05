@@ -106,7 +106,7 @@ function RefundsInner() {
         <PagedFooter data={paged} onPage={setPage} />
       </Card>
 
-      <Modal
+      <Modal panel
         open={!!selected}
         onClose={() => setSelected(null)}
         size="lg"

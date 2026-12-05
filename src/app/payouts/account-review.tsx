@@ -17,7 +17,7 @@ export type PayoutAccount = {
 /** Approve or turn down the new account a store wants to be paid into, next to the one checked when it was verified. */
 export function AccountReviewDialog({ vendor, account, onClose, onDone }: { vendor: { id: string; name: string } | null; account: PayoutAccount | null; onClose: () => void; onDone: () => void }) {
   return (
-    <Modal open={!!vendor} onClose={onClose} title={`Check ${vendor?.name ?? "this store"}'s payout account`} description="Someone who gets into a store's account could change where its money goes. Confirm it with the owner first.">
+    <Modal panel open={!!vendor} onClose={onClose} title={`Check ${vendor?.name ?? "this store"}'s payout account`} description="Someone who gets into a store's account could change where its money goes. Confirm it with the owner first.">
       {vendor && account?.waiting && <Form key={account.waiting.id} vendor={vendor} account={account} waiting={account.waiting} onClose={onClose} onDone={onDone} />}
     </Modal>
   );

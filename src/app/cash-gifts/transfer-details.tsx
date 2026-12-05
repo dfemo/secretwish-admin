@@ -56,7 +56,7 @@ export function TransferDetails({ id, onClose, onChanged, startMarking = false }
   const [answer, setAnswer] = useState<{ id: string; status: string; succeeded: boolean | null; message: string | null } | null>(null);
 
   return (
-    <Modal open={!!id} onClose={onClose} size="xl" title={t ? `Transfer for ${t.reference}` : "Transfer"} description={t ? `${t.sender} → ${t.recipient}` : undefined}
+    <Modal panel open={!!id} onClose={onClose} size="xl" title={t ? `Transfer for ${t.reference}` : "Transfer"} description={t ? `${t.sender} → ${t.recipient}` : undefined}
       footer={t?.canCheck ? (
         <Button icon={RefreshCw} loading={check.pending} onClick={async () => {
           const r = await check.run(t.id);

@@ -7,7 +7,7 @@ import { ArrowLeft, Ban, CheckCircle2, Heart, Lock, LockOpen, PieChart, ShieldCh
 import { api, useApi, useMutation } from "@/shared/lib/api";
 import { useSession } from "@/shared/lib/session";
 import { date, dateTime, type TypedAmount } from "@/shared/lib/format";
-import { Badge, Button, Card, CardHeader, cx, ErrorState, KpiCard, Notice, PageSkeleton, Stat, StatusBadge } from "@/shared/ui/primitives";
+import { Badge, Button, Card, CardHeader, cx, ErrorState, Field, KpiCard, Notice, PageSkeleton, Stat, StatusBadge, Textarea } from "@/shared/ui/primitives";
 import { DataTable, type Column } from "@/shared/ui/data";
 import { ConfirmDialog, useToast } from "@/shared/ui/overlay";
 
@@ -48,7 +48,7 @@ type Detail = {
 
 type Action = "close" | "reopen" | "blacklist" | "unblacklist" | "confirm" | "release" | "partial";
 const dialog: Record<Action, { title: (item?: string) => string; description: string; confirm: string; done: string; reason?: string; danger?: boolean }> = {
-  close: { title: () => "Close this wishlist?", description: "No more senders will be able to gift from it, and open sourcing requests for it are closed. The owner is notified and this is recorded in the audit log.", confirm: "Close wishlist", done: "Wishlist closed", reason: "Why are you closing it?", danger: true },
+  close: { title: () => "Close this wishlist?", description: "No more senders will be able to gift from it, and open sourcing requests for it are closed. This is recorded in the audit log.", confirm: "Close wishlist", done: "Wishlist closed", reason: "Why are you closing it? (staff only)", danger: true },
   reopen: { title: () => "Reopen this wishlist?", description: "Senders will be able to gift from it again. The owner is notified.", confirm: "Reopen wishlist", done: "Wishlist reopened" },
   blacklist: { title: () => "Blacklist this wishlist?", description: "Nobody will be able to gift from it, including payments already started, and it drops out of discovery. The owner is notified.", confirm: "Blacklist wishlist", done: "Wishlist blacklisted", reason: "Why are you blacklisting it?", danger: true },
   unblacklist: { title: () => "Lift the blacklist?", description: "Senders will be able to gift from this list again. The owner is notified.", confirm: "Lift blacklist", done: "Blacklist lifted" },
@@ -65,8 +65,11 @@ export default function WishlistDetailPage() {
   const { fmt, fmtWish } = useSession();
   const toast = useToast();
   const [acting, setActing] = useState<{ key: Action; item?: Item } | null>(null);
+  // Closing a list: what its owner is told, by notification and email.
+  const [message, setMessage] = useState("");
+  const [messageError, setMessageError] = useState<string | null>(null);
   const act = useMutation((key: Action, reason: string, itemId?: string) =>
-    api(itemId ? `/admin/wishlist-items/${itemId}/${key}` : `/admin/wishlists/${id}/${key}`, { method: "POST", body: { body: reason } }));
+    api(itemId ? `/admin/wishlist-items/${itemId}/${key}` : `/admin/wishlists/${id}/${key}`, { method: "POST", body: key === "close" ? { body: reason, message } : { body: reason } }));
 
   if (loading) return <PageSkeleton />;
   if (error || !d) return <ErrorState error={error} onRetry={reload} />;
@@ -173,7 +176,7 @@ export default function WishlistDetailPage() {
             {d.closed ? (
               <Button variant="secondary" icon={LockOpen} onClick={() => setActing({ key: "reopen" })}>Reopen wishlist</Button>
             ) : (
-              <Button variant="secondary" icon={Lock} onClick={() => setActing({ key: "close" })}>Close wishlist</Button>
+              <Button variant="secondary" icon={Lock} onClick={() => { setMessage(""); setMessageError(null); setActing({ key: "close" }); }}>Close wishlist</Button>
             )}
             {d.blacklist?.list ? (
               <Button variant="secondary" icon={ShieldCheck} onClick={() => setActing({ key: "unblacklist" })}>Lift blacklist</Button>
@@ -203,6 +206,7 @@ export default function WishlistDetailPage() {
         ) : (
           <Notice className="mb-6" tone="info" title={`Closed ${dateTime(d.closed.at)} by ${d.closed.by}`}>
             {d.closed.reason} Senders can still see the list but can&apos;t gift from it.
+            {d.closed.note && <span className="mt-1 block text-xs">Message sent to the owner: “{d.closed.note}”</span>}
           </Notice>
         ))}
       {!d.closed && d.state === "Fulfilled" && (
@@ -301,15 +305,25 @@ export default function WishlistDetailPage() {
         tone={acting && dialog[acting.key].danger ? "danger" : "primary"}
         reasonLabel={acting ? dialog[acting.key].reason : undefined}
         pending={act.pending}
-        error={act.error?.message}
+        error={acting?.key === "close" && act.error?.errors?.message ? null : act.error?.message}
         onConfirm={async (reason) => {
+          if (acting?.key === "close" && message.trim().length < 5) { setMessageError("Write a message for the owner."); return; }
           if (acting && (await act.run(acting.key, reason, acting.item?.id)) !== undefined) {
             toast({ tone: "success", title: dialog[acting.key].done });
             setActing(null);
             reload();
           }
         }}
-      />
+      >
+        {acting?.key === "close" && (
+          <Field label="Message to the owner" required error={messageError ?? act.error?.errors?.message?.[0]} hint={`${d.owner.name.split(" ")[0] || "The owner"} gets this in the app and by email. It isn't shown on the public list.`}>
+            {(fid, describedBy) => (
+              <Textarea id={fid} aria-describedby={describedBy} aria-invalid={!!messageError || undefined} maxLength={500} value={message} placeholder="For example: this list was closed because it doesn't meet our gifting rules. Contact support if you have questions."
+                onChange={(e) => { setMessage(e.target.value); setMessageError(null); }} />
+            )}
+          </Field>
+        )}
+      </ConfirmDialog>
     </>
   );
 }

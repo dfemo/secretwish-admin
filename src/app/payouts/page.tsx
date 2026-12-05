@@ -11,6 +11,7 @@ import { Badge, Button, Card, CardHeader, cx, EmptyState, ErrorState, KpiCard, N
 import { ConfirmDialog, useToast } from "@/shared/ui/overlay";
 import { DataTable, type Column } from "@/shared/ui/data";
 import { AccountReviewDialog, type PayoutAccount } from "./account-review";
+import { PayoutPanel } from "./payout-panel";
 
 type Pipeline = {
   vendor: { id: string; name: string; status: string };
@@ -37,7 +38,6 @@ export default function PayoutsPage() {
   const [resolve, setResolve] = useState<Payout | null>(null);
   const [received, setReceived] = useState<Payout | null>(null);
   const [notSent, setNotSent] = useState<Payout | null>(null);
-  const run = useMutation((vendorId: string) => api<{ reference: string; net: number; orders: number }>("/admin/payouts/run", { method: "POST", body: { vendorId } }));
   const callback = useMutation((id: string, status: string) => api(`/admin/payouts/${id}/provider-callback`, { method: "POST", body: { status } }));
   const reconcile = useMutation((id: string, body: string) => api(`/admin/payouts/${id}/reconcile`, { method: "POST", body: { body } }));
   const markReceived = useMutation((id: string, note: string) => api(`/admin/payouts/${id}/mark-received`, { method: "POST", body: { note } }));
@@ -156,42 +156,15 @@ export default function PayoutsPage() {
       </Card>
       {!canAct && <p className="mt-3 text-xs text-ink-500">Read-only: payouts are initiated by Finance.</p>}
 
-      <ConfirmDialog
-        open={!!runFor}
-        onClose={() => setRunFor(null)}
-        title={`Initiate payout to ${runFor?.vendor.name}`}
-        tone="gold"
-        confirmLabel={`Initiate ${runFor ? fmt(runFor.net) : ""}`}
-        pending={run.pending}
-        error={run.error?.message}
-        description={
-          runFor && (
-            <div className="space-y-2">
-              <p>{runFor.eligibleOrders} eligible orders will be batched and sent by the payment provider. Eligibility is re-checked on the server at submission time.</p>
-              <dl className="rounded-xl bg-ivory-100 p-3 text-[13px]">
-                <div className="flex justify-between"><dt>Gross</dt><dd className="tabular">{fmt(runFor.gross)}</dd></div>
-                <div className="flex justify-between"><dt>VeilWish fees</dt><dd className="tabular">−{fmt(runFor.fees)}</dd></div>
-                {runFor.deductions > 0 && <div className="flex justify-between"><dt>Refunds of earlier orders</dt><dd className="tabular">−{fmt(runFor.deductions)}</dd></div>}
-                <div className="flex justify-between border-t border-ink-200 pt-1 font-semibold"><dt>Net payable</dt><dd className="tabular">{fmt(runFor.net)}</dd></div>
-                {runFor.account.paysTo && runFor.net > 0 && <div className="flex justify-between gap-3"><dt>Pays to</dt><dd className="text-right">{runFor.account.paysTo.label}{runFor.account.paysTo.name && <span className="block text-xs break-all text-ink-500">{runFor.account.paysTo.name}</span>}</dd></div>}
-              </dl>
-              {runFor.net <= 0 && <p>Nothing will be sent: all of it goes towards refunds the vendor owes for.</p>}
-              {runFor.owed > runFor.deductions && <p>{fmt(runFor.owed - runFor.deductions)} is still owed after this and waits for the next payout.</p>}
-            </div>
-          )
-        }
-        onConfirm={async () => {
-          if (!runFor) return;
-          const r = await run.run(runFor.vendor.id);
-          if (r) {
-            toast({ tone: "success", title: `${r.reference} recorded`, body: `${r.orders} orders · ${fmt(r.net)}` });
-            setRunFor(null);
-            setTab("history");
-          }
-        }}
-      />
+      <PayoutPanel vendorId={runFor?.vendor.id ?? null} onClose={() => setRunFor(null)} onDone={(r) => {
+        toast({ tone: "success", title: `${r.reference} recorded`, body: `${r.orders} orders · ${fmt(r.net)}` });
+        setRunFor(null);
+        setTab("history");
+        reload();
+      }} />
       <AccountReviewDialog vendor={checking?.vendor ?? null} account={checking?.account ?? null} onClose={() => setChecking(null)} onDone={() => { setChecking(null); reload(); }} />
       <ConfirmDialog
+        panel
         open={!!received}
         onClose={() => setReceived(null)}
         title={`Mark ${received?.reference} as received`}
@@ -209,6 +182,7 @@ export default function PayoutsPage() {
         }}
       />
       <ConfirmDialog
+        panel
         open={!!notSent}
         onClose={() => { setNotSent(null); callback.setError(null); }}
         title={`${notSent?.reference} wasn't sent?`}
@@ -225,6 +199,7 @@ export default function PayoutsPage() {
         }}
       />
       <ConfirmDialog
+        panel
         open={!!resolve}
         onClose={() => setResolve(null)}
         title={`Resolve ${resolve?.reference}`}

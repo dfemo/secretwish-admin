@@ -95,7 +95,7 @@ export function RefundRecord({ refund: r, onClosed }: { refund: Refund; onClosed
 
 export function RefundRecordDialog({ refund, onClose, onClosed }: { refund: Refund | null; onClose: () => void; onClosed: () => void }) {
   return (
-    <Modal open={!!refund} onClose={onClose} title="Refund">
+    <Modal panel open={!!refund} onClose={onClose} title="Refund">
       {refund && <RefundRecord refund={refund} onClosed={() => { onClose(); onClosed(); }} />}
     </Modal>
   );

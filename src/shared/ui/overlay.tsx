@@ -14,6 +14,7 @@ export function Modal({
   children,
   footer,
   size = "md",
+  panel,
 }: {
   open: boolean;
   onClose: () => void;
@@ -22,6 +23,8 @@ export function Modal({
   children?: ReactNode;
   footer?: ReactNode;
   size?: "sm" | "md" | "lg" | "xl" | "2xl";
+  /** Slides in from the right at full height instead of popping up in the middle: for actions with a breakdown to read first. */
+  panel?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -64,11 +67,14 @@ export function Modal({
   }, [open, mounted]);
 
   if (!open || !mounted) return null;
-  const w = { sm: "max-w-md", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl", "2xl": "max-w-6xl" }[size];
+  const w = panel
+    ? { sm: "max-w-md", md: "max-w-lg", lg: "max-w-xl", xl: "max-w-2xl", "2xl": "max-w-4xl" }[size]
+    : { sm: "max-w-md", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl", "2xl": "max-w-6xl" }[size];
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
+    <div className={cx("fixed inset-0 z-50 flex", panel ? "justify-end" : "items-end justify-center p-0 sm:items-center sm:p-4")}>
       <div className="absolute inset-0 bg-plum-950/40 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
-      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className={cx("relative flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-[var(--shadow-pop)] sm:rounded-2xl", w)}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId}
+        className={cx("relative flex w-full flex-col bg-white shadow-[var(--shadow-pop)]", panel ? "h-full transition-transform duration-200 ease-out starting:translate-x-full sm:rounded-l-2xl" : "max-h-[92vh] rounded-t-2xl sm:rounded-2xl", w)}>
         <div className="flex items-start justify-between gap-4 border-b border-ink-100 px-5 py-4">
           <div>
             <h2 id={titleId} className="font-display text-xl font-semibold text-plum-900">
@@ -80,7 +86,7 @@ export function Modal({
             <X className="size-5" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
+        <div className={cx("overflow-y-auto px-5 py-4", panel && "flex-1")}>{children}</div>
         {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-ink-100 px-5 py-3">{footer}</div>}
       </div>
     </div>,
@@ -105,6 +111,7 @@ export function ConfirmDialog({
   pending,
   error,
   children,
+  panel,
 }: {
   open: boolean;
   onClose: () => void;
@@ -118,6 +125,8 @@ export function ConfirmDialog({
   pending?: boolean;
   error?: string | null;
   children?: ReactNode;
+  /** Opens as a panel from the right (see Modal). */
+  panel?: boolean;
 }) {
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
@@ -133,7 +142,8 @@ export function ConfirmDialog({
       open={open}
       onClose={onClose}
       title={title}
-      size="sm"
+      size={panel ? "md" : "sm"}
+      panel={panel}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
