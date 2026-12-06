@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { BadgeCheck, BellRing, Banknote, ListTree, RefreshCw, RotateCcw, Send } from "lucide-react";
+import { BadgeCheck, BellRing, Banknote, FileText, ListTree, RefreshCw, RotateCcw, Send } from "lucide-react";
 import { api, useApi, useMutation, usePagedApi } from "@/shared/lib/api";
 import { useSession } from "@/shared/lib/session";
 import { dateTime, moneyIn, timeAgo } from "@/shared/lib/format";
@@ -10,6 +10,8 @@ import { ConfirmDialog, Modal, useToast } from "@/shared/ui/overlay";
 import { DataTable, PagedFooter, type Column } from "@/shared/ui/data";
 import { TransferDetails } from "./transfer-details";
 import { TransferPanel } from "./transfer-panel";
+import { InvoiceDialog } from "@/lib/invoice-dialog";
+import { useAccess } from "@/lib/access";
 import { newRefundHow, RefundSteps } from "../payments/refund-steps";
 
 type CashGift = {
@@ -72,6 +74,8 @@ export function CashGiftsCard() {
   const [how, setHow] = useState(newRefundHow);
   const [reminding, setReminding] = useState<string | null>(null);
   const [details, setDetails] = useState<string | null>(null);
+  const [invoicing, setInvoicing] = useState<string | null>(null);
+  const { can } = useAccess();
   const [markFirst, setMarkFirst] = useState(false);
   const open = (id: string, mark = false) => { setMarkFirst(mark); setDetails(id); };
   type CheckRow = { id: string; reference: string; gateway: string | null; transferId: string | null; status: string | null; succeeded: boolean | null; message: string | null; error: string | null };
@@ -121,6 +125,9 @@ export function CashGiftsCard() {
       header: "",
       render: (g) => (
         <div className="flex flex-wrap justify-end gap-1">
+          {can("payouts.manage") && !["PaymentPending", "Failed"].includes(g.status) && (
+            <Button size="sm" variant="ghost" icon={FileText} title="Email the VeilWish invoice to the sender and recipient" onClick={() => setInvoicing(g.id)}>Invoice</Button>
+          )}
           {g.canRefund && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => { refund.setError(null); setHow(newRefundHow); setRefunding(g); }}>Refund</Button>}
           {g.canMark && (
             <Button size="sm" variant="secondary" icon={BadgeCheck} title="The recipient has the money: close it, whatever the payment engine's webhook said" onClick={() => open(g.id, true)}>Mark as received</Button>
@@ -224,6 +231,7 @@ export function CashGiftsCard() {
       </ConfirmDialog>
     </Card>
     {/* Outside the card: its blurred background would keep the panel inside it. */}
+    <InvoiceDialog open={invoicing != null} onClose={() => setInvoicing(null)} path={`/admin/cash-gifts/${invoicing}`} />
     <TransferPanel id={transferring} onClose={closeTransfer} onDone={() => { closeTransfer(); reload(); }} />
     </>
   );

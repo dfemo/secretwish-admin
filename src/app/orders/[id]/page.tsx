@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, MessageSquarePlus, Printer, ShieldCheck, Store } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, FileText, KeyRound, Lock, MessageSquarePlus, Printer, ShieldCheck, Store } from "lucide-react";
 import { api, useApi, useMutation } from "@/shared/lib/api";
 import { useSession } from "@/shared/lib/session";
 import { useAccess } from "@/lib/access";
@@ -14,6 +14,7 @@ import { Timeline } from "@/shared/ui/data";
 import { OrderActionDialog, type OrderAction } from "@/shared/ui/order-actions";
 import { GiftCardDialog } from "@/shared/ui/gift-card";
 import { ReassignDialog } from "./reassign";
+import { InvoiceDialog } from "@/lib/invoice-dialog";
 
 type Detail = {
   id: string; reference: string; createdAt: string; status: string; paymentStatus: string; fraudHold: boolean;
@@ -55,6 +56,8 @@ export default function OrderDetailPage() {
   const [revealOpen, setRevealOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [invoiceSent, setInvoiceSent] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [newCode, setNewCode] = useState<string | null>(null);
   const replace = useMutation((reason: string) => api<{ code: string; order: Detail }>(`/admin/orders/${id}/gift-card/new-code`, { method: "POST", body: { body: reason } }));
@@ -122,6 +125,9 @@ export default function OrderDetailPage() {
           {checkPayment.error && <p role="alert" className="w-full text-xs text-danger-700">{checkPayment.error.message}</p>}
           {d.canReassign && <Button variant={waiting && !overdue ? "secondary" : "primary"} icon={Store} onClick={() => setReassignOpen(true)}>Give to another store</Button>}
           {d.actions.length === 0 && !d.canReassign && <p className="text-xs text-ink-400">No actions available for your role at this stage.</p>}
+          {can("orders.manage") && ["Succeeded", "PartiallyRefunded", "Refunded"].includes(d.paymentStatus) && (
+            <Button variant="secondary" icon={FileText} onClick={() => setInvoiceOpen(true)}>Send invoice</Button>
+          )}
           {d.giftCard.canPrint && (
             <Button variant={d.giftCard.printed ? "secondary" : "primary"} icon={Printer} onClick={() => setCardOpen(true)}>{d.giftCard.printed ? "Print card again" : "Print gift card"}</Button>
           )}
@@ -143,6 +149,8 @@ export default function OrderDetailPage() {
           Give the order to another store, or refund it in <Link href="/refunds" className="font-semibold underline">Refunds &amp; Disputes</Link>.
         </Notice>
       )}
+      {/* Reloads once closed, so the timeline shows the invoice without closing the results. */}
+      <InvoiceDialog open={invoiceOpen} onClose={() => { setInvoiceOpen(false); if (invoiceSent) { setInvoiceSent(false); reload(); } }} path={`/admin/orders/${d.id}`} onSent={() => setInvoiceSent(true)} />
       <ReassignDialog
         open={reassignOpen}
         onClose={() => setReassignOpen(false)}
