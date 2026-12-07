@@ -2,13 +2,15 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Filter, PackageSearch, X } from "lucide-react";
+import { FileText, Filter, PackageSearch, X } from "lucide-react";
 import { useApi } from "@/shared/lib/api";
 import { useSession } from "@/shared/lib/session";
 import { dateTime } from "@/shared/lib/format";
 import { ORDER_STATUSES, statusMeta } from "@/shared/lib/status";
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, SearchInput, Select, Spinner, StatusBadge } from "@/shared/ui/primitives";
 import { DataTable, Pagination, type Column } from "@/shared/ui/data";
+import { useAccess } from "@/lib/access";
+import { InvoiceDialog } from "@/lib/invoice-dialog";
 
 type People = { senderName: string; senderEmail: string; recipientName: string; deliveryCity: string; masked: boolean };
 type Row = {
@@ -16,6 +18,9 @@ type Row = {
   product: { productName: string; emoji: string; quantity: number }; total: number; status: string; paymentStatus: string;
   fulfilmentStatus: string; deliveryStatus: string; refundStatus: string; fraudHold: boolean; viaWishlist: boolean;
 };
+/** Payment states that can be invoiced: the order has been paid for. */
+const PAID = ["Succeeded", "PartiallyRefunded", "Refunded"];
+
 type Page = { items: Row[]; total: number; page: number; pageSize: number; totalCapped?: boolean };
 
 function OrdersInner() {
@@ -30,6 +35,8 @@ function OrdersInner() {
   const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" }>({ key: "date", dir: "desc" });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const { can } = useAccess();
+  const [invoicing, setInvoicing] = useState<string | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 250);
@@ -101,6 +108,29 @@ function OrdersInner() {
           {r.refundStatus !== "None" && <StatusBadge status={r.refundStatus} />}
         </div>
       ),
+    },
+    {
+      key: "invoice",
+      header: "",
+      align: "right",
+      // Phone rows are buttons themselves; the order's page has Send invoice.
+      hideOnMobile: true,
+      render: (r) =>
+        can("orders.manage") && PAID.includes(r.paymentStatus) ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={FileText}
+            title="Email the VeilWish invoice to the sender, recipient and store"
+            onClick={(e) => {
+              e.stopPropagation();
+              setInvoicing(r.id);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            Invoice
+          </Button>
+        ) : null,
     },
   ];
 
@@ -175,6 +205,7 @@ function OrdersInner() {
           </>
         )}
       </Card>
+      <InvoiceDialog open={invoicing != null} onClose={() => setInvoicing(null)} path={`/admin/orders/${invoicing}`} />
     </>
   );
 }
