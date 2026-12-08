@@ -401,17 +401,15 @@ export function ProductArt({ emoji, tint = "lavender", size = "md", className, l
 
 export function Logo({ suffix, compact }: { suffix?: string; compact?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-2">
-      <span className="grid size-8 place-items-center rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 text-plum-950 shadow-sm" aria-hidden>
-        <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="8" width="18" height="13" rx="2" />
-          <path d="M12 8v13M3 12h18M12 8c-1.5-3-5-3.5-5-1s3 1 5 1c2 0 5 1.5 5-1s-3.5-2-5 1z" />
-        </svg>
-      </span>
+    <span className="inline-flex items-center gap-1.5">
+      {/* Brand images live in each app's public/brand folder. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/veilwish-mark.png" alt={compact ? "VeilWish" : ""} width={170} height={192} className="h-10 w-auto shrink-0" />
       {!compact && (
-        <span className="leading-none">
-          <span className="font-display text-lg font-semibold tracking-tight">VeilWish</span>
-          {suffix && <span className="ml-1.5 align-middle text-[10px] font-semibold tracking-[0.14em] text-gold-500 uppercase">{suffix}</span>}
+        <span className="inline-flex items-center leading-none">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/veilwish-wordmark.png" alt="VeilWish" width={415} height={160} className="h-10 w-auto" />
+          {suffix && <span className="ml-1.5 text-[10px] font-semibold tracking-[0.14em] text-gold-500 uppercase">{suffix}</span>}
         </span>
       )}
     </span>
